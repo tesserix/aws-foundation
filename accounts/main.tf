@@ -1,0 +1,122 @@
+# Baseline inside each member account. Applied from the management account,
+# reaching into each account through OrganizationAccountAccessRole.
+
+terraform {
+  required_version = ">= 1.10"
+  required_providers {
+    aws = { source = "hashicorp/aws", version = "~> 6.28" }
+  }
+  backend "s3" {
+    # terraform init -backend-config="bucket=<state_bucket>"
+    key          = "accounts/terraform.tfstate"
+    region       = "ap-south-1"
+    use_lockfile = true
+  }
+}
+
+locals {
+  github_org = "tesserix"
+  # Account ids come from `terraform output` in ../org.
+  account_ids = {
+    prod        = "838547582458"
+    platform    = "916521377677"
+    development = "737498657979"
+  }
+}
+
+provider "aws" {
+  alias  = "prod"
+  region = "ap-south-1"
+  assume_role { role_arn = "arn:aws:iam::${local.account_ids.prod}:role/OrganizationAccountAccessRole" }
+  default_tags { tags = { managed-by = "terraform", stack = "accounts" } }
+}
+
+provider "aws" {
+  alias  = "platform"
+  region = "ap-south-1"
+  assume_role { role_arn = "arn:aws:iam::${local.account_ids.platform}:role/OrganizationAccountAccessRole" }
+  default_tags { tags = { managed-by = "terraform", stack = "accounts" } }
+}
+
+provider "aws" {
+  alias  = "development"
+  region = "ap-south-1"
+  assume_role { role_arn = "arn:aws:iam::${local.account_ids.development}:role/OrganizationAccountAccessRole" }
+  default_tags { tags = { managed-by = "terraform", stack = "accounts" } }
+}
+
+# Which repos may deploy where. Adding a product = add its repo name here.
+module "github_prod" {
+  source       = "../modules/github-deploy"
+  providers    = { aws = aws.prod }
+  github_org   = local.github_org
+  repos        = ["mark8ly"]
+  environments = ["production"]
+}
+
+module "github_development" {
+  source       = "../modules/github-deploy"
+  providers    = { aws = aws.development }
+  github_org   = local.github_org
+  repos        = ["mark8ly"]
+  environments = ["development"]
+}
+
+module "github_platform" {
+  source       = "../modules/github-deploy"
+  providers    = { aws = aws.platform }
+  github_org   = local.github_org
+  repos        = ["tesserix-cms"]
+  environments = ["production"]
+}
+
+output "deploy_role_arns" {
+  value = {
+    prod        = module.github_prod.role_arn
+    development = module.github_development.role_arn
+    platform    = module.github_platform.role_arn
+  }
+}
+
+# --- Network: one VPC per account that runs workloads (platform gets one when the CMS moves) ---
+
+module "network_prod" {
+  source    = "../modules/network"
+  providers = { aws = aws.prod }
+  name      = "prod"
+  cidr      = "10.10.0.0/16"
+}
+
+# Development is brought up on demand: set to false and apply to tear its network down.
+variable "development_network" {
+  type    = bool
+  default = true
+}
+
+module "network_development" {
+  count     = var.development_network ? 1 : 0
+  source    = "../modules/network"
+  providers = { aws = aws.development }
+  name      = "development"
+  cidr      = "10.20.0.0/16"
+}
+
+output "networks" {
+  value = {
+    prod        = module.network_prod.vpc_id
+    development = one(module.network_development[*].vpc_id)
+  }
+}
+
+# Public DNS for the development stage, delegated from Cloudflare's mark8ly.com zone by four NS
+# records under "dev". It lives here, not in the mark8ly SST app, so tearing development down
+# never changes the name servers Cloudflare points at.
+resource "aws_route53_zone" "development_dns" {
+  provider = aws.development
+  name     = "dev.mark8ly.com"
+  lifecycle { prevent_destroy = true }
+}
+
+output "development_dns_name_servers" {
+  value = aws_route53_zone.development_dns.name_servers
+}

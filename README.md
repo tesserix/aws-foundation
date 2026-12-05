@@ -1,0 +1,58 @@
+# aws-foundation
+
+The AWS Organization for Tesserix products, built fresh in ap-south-1 (Mumbai).
+Runs alongside the GKE cluster until each product has moved.
+
+| Stack | What it holds | State |
+|---|---|---|
+| `bootstrap/` | S3 bucket for Terraform state | local (run once) |
+| `org/` | Organization, member accounts, guardrail SCPs, org CloudTrail, budget, anomaly alerts | S3 |
+| `accounts/` | Inside each member account: GitHub OIDC provider + `github-deploy` role | S3 |
+
+Accounts: `platform` (shared CMS and shared services), `prod`, `development`
+(torn down and brought up on demand). Product apps are deployed with SST from
+their own repos; this repo only holds what every product shares.
+
+## First-time setup
+
+Manual, in the console, before any Terraform:
+
+1. Sign up for the management account (company card, company email).
+2. Turn on MFA for the root user, then stop using root.
+3. Enable IAM Identity Center in ap-south-1 and create your admin user.
+4. `aws configure sso` locally with that user.
+
+Then:
+
+```sh
+cd bootstrap && terraform init && terraform apply
+cd ../org
+cp example.tfvars terraform.tfvars   # fill in real values
+terraform init -backend-config="bucket=<state_bucket from bootstrap>"
+terraform apply
+cd ../accounts   # same init, then apply
+```
+
+## How this org was made
+
+Signed up with AWS's "Sign up for AWS (new)" flow and then activated advanced features,
+so AWS created the organization, Identity Center (us-east-1, Builder ID sign-in, no
+permission sets) and some SCPs/RCPs. `org/` imports what it manages and leaves the rest.
+
+- Day to day: `aws login --profile tesserix-mgmt` (Builder ID). Never the root user.
+- Member accounts: CLI profiles `tesserix-prod`, `tesserix-platform`, `tesserix-development`
+  chain from `tesserix-mgmt` into `OrganizationAccountAccessRole`.
+
+## Deploying from GitHub
+
+Each member account trusts GitHub jobs that run in a named environment:
+
+| Account | Repo | GitHub environment |
+|---|---|---|
+| prod | mark8ly | `production` |
+| development | mark8ly | `development` |
+| platform | tesserix-cms | `production` |
+
+In the workflow: `permissions: id-token: write`, `environment: <name>`, then
+`aws-actions/configure-aws-credentials` with `role-to-assume: arn:aws:iam::<id>:role/github-deploy`.
+Give the `production` environment a required reviewer in GitHub.
