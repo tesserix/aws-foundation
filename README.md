@@ -56,3 +56,8 @@ Each member account trusts GitHub jobs that run in a named environment:
 In the workflow: `permissions: id-token: write`, `environment: <name>`, then
 `aws-actions/configure-aws-credentials` with `role-to-assume: arn:aws:iam::<id>:role/github-deploy`.
 Give the `production` environment a required reviewer in GitHub.
+
+## Moving a product off GKE
+
+See [docs/migration](docs/migration/README.md): principles, inventory template, target patterns,
+phases, cutover runbook and gotchas.
