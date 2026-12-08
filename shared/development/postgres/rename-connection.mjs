@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export function renameConnection(value, oldHost, newHost) {
@@ -23,13 +25,19 @@ export function renameConnection(value, oldHost, newHost) {
 }
 
 function aws(service, operation, request = {}) {
-  const result = execFileSync('aws', [service, operation, '--profile', 'tesserix-development',
-    '--region', 'ap-south-1', '--cli-connect-timeout', '10', '--cli-read-timeout', '30',
-    '--cli-input-json', 'file:///dev/stdin', '--output', 'json', '--no-cli-pager'], {
-    input: JSON.stringify(request), encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'],
-    maxBuffer: 1024 * 1024,
-  });
-  return JSON.parse(result);
+  const directory = mkdtempSync(join(tmpdir(), 'shared-rds-request-'));
+  try {
+    const path = join(directory, 'request.json');
+    writeFileSync(path, JSON.stringify(request), { mode: 0o600 });
+    const result = execFileSync('aws', [service, operation, '--profile', 'tesserix-development',
+      '--region', 'ap-south-1', '--cli-connect-timeout', '10', '--cli-read-timeout', '30',
+      '--cli-input-json', `file://${path}`, '--output', 'json', '--no-cli-pager'], {
+      encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1024 * 1024,
+    });
+    return JSON.parse(result);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 }
 
 function main() {
