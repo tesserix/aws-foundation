@@ -31,29 +31,4 @@ data "aws_caller_identity" "current" {
   }
 }
 
-resource "aws_route53_zone" "development" {
-  name          = "dev.helivanta.app"
-  comment       = "Helivanta development; delegated from the Cloudflare-owned parent"
-  force_destroy = false
-  depends_on    = [data.aws_caller_identity.current]
-  lifecycle { prevent_destroy = true }
-}
-
-locals {
-  metadata = {
-    zone-id      = aws_route53_zone.development.zone_id
-    name-servers = jsonencode(sort(aws_route53_zone.development.name_servers))
-  }
-}
-
-resource "aws_ssm_parameter" "metadata" {
-  for_each = local.metadata
-  name     = "/platform/dns/helivanta-development/${each.key}"
-  type     = "String"
-  value    = each.value
-  lifecycle { prevent_destroy = true }
-}
-
-output "delegation_name_servers" {
-  value = sort(aws_route53_zone.development.name_servers)
-}
+output "retired" { value = true }
