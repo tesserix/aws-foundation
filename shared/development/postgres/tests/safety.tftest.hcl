@@ -1,4 +1,7 @@
 mock_provider "aws" {
+  mock_data "aws_db_instances" {
+    defaults = { instance_identifiers = ["mark8ly-development-dbinstance-ddaaokfm"] }
+  }
   mock_data "aws_caller_identity" {
     defaults = { account_id = "737498657979" }
   }
@@ -13,8 +16,29 @@ mock_provider "external" {
 }
 
 override_resource {
+  target          = aws_security_group.roamie
+  override_during = plan
+  values          = { id = "sg-0123456789abcdef0" }
+}
+override_resource {
   target = aws_db_instance.shared
   values = { id = "mark8ly-development-dbinstance-ddaaokfm", resource_id = "db-INTIDZYQMZQ65HSYHGPVRMOYII" }
+}
+
+run "still_finds_the_same_instance_after_rename" {
+  command = plan
+  override_data {
+    target = data.aws_db_instances.shared
+    values = { instance_identifiers = ["development-dbinstance"] }
+  }
+  assert {
+    condition     = data.aws_db_instance.existing.db_instance_identifier == "development-dbinstance" && aws_db_instance.shared.identifier == "development-dbinstance"
+    error_message = "Discovery must follow the immutable resource ID before and after renaming."
+  }
+  assert {
+    condition     = aws_ssm_parameter.roamie_security_group.name == "/platform/postgres/clients/roamie/security-group-id" && aws_ssm_parameter.roamie_security_group.type == "String"
+    error_message = "Roamie must reference its approved foundation-owned client group."
+  }
 }
 override_resource {
   target = aws_db_subnet_group.shared
@@ -36,16 +60,16 @@ override_resource {
 run "shared_instance_is_retained_and_private" {
   command = plan
   assert {
-    condition     = aws_db_instance.shared.identifier == "mark8ly-development-dbinstance-ddaaokfm" && !aws_db_instance.shared.publicly_accessible && aws_db_instance.shared.storage_encrypted
-    error_message = "Adoption must preserve the private encrypted existing instance."
+    condition     = aws_db_instance.shared.identifier == "development-dbinstance" && !aws_db_instance.shared.publicly_accessible && aws_db_instance.shared.storage_encrypted
+    error_message = "Rename the retained private encrypted instance to the shared development name."
   }
   assert {
     condition     = aws_db_instance.shared.deletion_protection && !aws_db_instance.shared.skip_final_snapshot && aws_db_instance.shared.backup_retention_period >= 7
     error_message = "A product teardown must not destroy or lose shared dev data."
   }
   assert {
-    condition     = length(one(aws_security_group.database.ingress).cidr_blocks) == 0 && length(one(aws_security_group.database.ingress).security_groups) == 3
-    error_message = "Shared database ingress must use the three approved client groups, never a whole-VPC CIDR."
+    condition     = length(one(aws_security_group.database.ingress).cidr_blocks) == 0 && length(one(aws_security_group.database.ingress).security_groups) == 4
+    error_message = "Allow the existing clients and Roamie through approved security groups, never a whole-VPC CIDR."
   }
   assert {
     condition     = anytrue([for p in aws_db_parameter_group.shared.parameter : p.name == "rds.force_ssl" && p.value == "1"])

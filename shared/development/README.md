@@ -3,7 +3,10 @@
 All development products use one physical RDS in account `737498657979`, Mumbai,
 with independent logical databases, roles, migrations and scoped credentials.
 The existing survivor is `mark8ly-development-dbinstance-ddaaokfm`, resource ID
-`db-INTIDZYQMZQ65HSYHGPVRMOYII`. Physical names and credentials stay unchanged.
+`db-INTIDZYQMZQ65HSYHGPVRMOYII`. The user subsequently requested the shared name
+`development-dbinstance`. The [rename and consumer cutover plan](rename.md)
+supersedes the earlier preserve-identifier decision; credentials, physical
+resource identity and supporting resource names remain unchanged.
 
 | Stack                     | Purpose                                                                                   | Backend key                                      |
 | ------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------ |
@@ -33,8 +36,9 @@ only observed application login was `marketplace_app`, with five TLS connections
 no other unexpected login roles or user databases were found. Current client
 source group is `sg-091cd627885432c8f`; administration uses the foundation NAT's
 `sg-0b901852f095d6eda`. Helivanta's existing runtime group is
-`sg-053106545d40da509`. The adoption configuration replaces legacy VPC-wide
-port-5432 ingress with these three groups and requires TLS, preserving logical
+`sg-053106545d40da509`. The adoption configuration adds a retained Roamie client
+group and replaces legacy VPC-wide port-5432 ingress with these four groups. It
+requires TLS, preserving logical
 replication. Connections/pools need bounded per-product budgets before serving
 new traffic. A small existing instance is not evidence of shared load acceptance.
 
@@ -80,7 +84,8 @@ secret for product app connections or claim isolation from separate URI strings.
    existing-instance reference. Unknown/unreadable state fails closed.
 7. Create a fresh saved `postgres` plan with the direct dev SSO profile. Expect
    imports of the five existing resources, in-place protection/backup/TLS/ingress
-   changes, a Terraform-local ownership gate and no physical RDS create/delete/
+   changes, the explicitly requested in-place rename, the Roamie client group
+   and its metadata, a Terraform-local ownership gate and no physical RDS create/delete/
    replacement or password rotation. Recheck release proof immediately before
    applying; never apply a stale handoff plan after another deploy. The Terraform
    gate blocks every physical resource while SST ownership remains.

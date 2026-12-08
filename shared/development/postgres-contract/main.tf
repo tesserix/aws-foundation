@@ -31,8 +31,15 @@ data "aws_caller_identity" "current" {
   }
 }
 
+data "aws_db_instances" "shared" {
+  filter {
+    name   = "dbi-resource-id"
+    values = ["db-INTIDZYQMZQ65HSYHGPVRMOYII"]
+  }
+}
+
 data "aws_db_instance" "shared" {
-  db_instance_identifier = "mark8ly-development-dbinstance-ddaaokfm"
+  db_instance_identifier = one(data.aws_db_instances.shared.instance_identifiers)
   lifecycle {
     postcondition {
       condition     = self.resource_id == "db-INTIDZYQMZQ65HSYHGPVRMOYII" && self.storage_encrypted && !self.publicly_accessible && length(self.vpc_security_groups) == 1 && contains(self.vpc_security_groups, "sg-03269522663f1e0c4")

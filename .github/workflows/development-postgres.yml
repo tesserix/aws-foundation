@@ -55,4 +55,4 @@ jobs:
         with:
           node-version: "24"
       - run: bash -n shared/development/postgres/ownership.sh
-      - run: node --test shared/development/postgres/tests/ownership.test.mjs
+      - run: node --test shared/development/postgres/tests/*.test.mjs

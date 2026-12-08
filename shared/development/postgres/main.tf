@@ -32,8 +32,15 @@ data "aws_caller_identity" "current" {
   }
 }
 
+data "aws_db_instances" "shared" {
+  filter {
+    name   = "dbi-resource-id"
+    values = ["db-INTIDZYQMZQ65HSYHGPVRMOYII"]
+  }
+}
+
 data "aws_db_instance" "existing" {
-  db_instance_identifier = "mark8ly-development-dbinstance-ddaaokfm"
+  db_instance_identifier = one(data.aws_db_instances.shared.instance_identifiers)
   lifecycle {
     postcondition {
       condition     = self.resource_id == "db-INTIDZYQMZQ65HSYHGPVRMOYII" && self.storage_encrypted && !self.publicly_accessible
@@ -100,12 +107,34 @@ resource "aws_security_group" "database" {
     ipv6_cidr_blocks = []
     prefix_list_ids  = []
     self             = false
-    security_groups  = ["sg-091cd627885432c8f", "sg-053106545d40da509", "sg-0b901852f095d6eda"]
+    security_groups  = ["sg-091cd627885432c8f", "sg-053106545d40da509", "sg-0b901852f095d6eda", aws_security_group.roamie.id]
   }
   egress = []
   tags   = local.legacy_tags
   lifecycle { prevent_destroy = true }
   depends_on = [terraform_data.ownership_gate]
+}
+
+resource "aws_security_group" "roamie" {
+  name        = "development-roamie-runtime"
+  description = "Roamie development Lambda and Fargate"
+  vpc_id      = "vpc-00fc458c02b82ce74"
+  egress {
+    protocol    = "-1"
+    from_port   = 0
+    to_port     = 0
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+  tags = { product = "roamie" }
+  lifecycle { prevent_destroy = true }
+  depends_on = [terraform_data.ownership_gate]
+}
+
+resource "aws_ssm_parameter" "roamie_security_group" {
+  name  = "/platform/postgres/clients/roamie/security-group-id"
+  type  = "String"
+  value = aws_security_group.roamie.id
+  lifecycle { prevent_destroy = true }
 }
 
 resource "aws_secretsmanager_secret" "master" {
@@ -117,7 +146,7 @@ resource "aws_secretsmanager_secret" "master" {
 }
 
 resource "aws_db_instance" "shared" {
-  identifier                          = "mark8ly-development-dbinstance-ddaaokfm"
+  identifier                          = "development-dbinstance"
   engine                              = "postgres"
   engine_version                      = "17"
   instance_class                      = "db.t4g.micro"
@@ -138,12 +167,14 @@ resource "aws_db_instance" "shared" {
   backup_retention_period             = 7
   auto_minor_version_upgrade          = true
   allow_major_version_upgrade         = false
-  apply_immediately                   = false
+  apply_immediately                   = true
   deletion_protection                 = true
   skip_final_snapshot                 = false
   final_snapshot_identifier           = "tesserix-development-postgres-final"
   copy_tags_to_snapshot               = true
   tags = merge(local.legacy_tags, {
+    Name                    = "development-dbinstance"
+    product                 = "shared"
     "sst:component-version" = "2"
     "sst:lookup:password"   = aws_secretsmanager_secret.master.arn
   })
@@ -153,7 +184,7 @@ resource "aws_db_instance" "shared" {
 
 import {
   to = aws_db_instance.shared
-  id = "mark8ly-development-dbinstance-ddaaokfm"
+  id = one(data.aws_db_instances.shared.instance_identifiers)
 }
 import {
   to = aws_db_subnet_group.shared

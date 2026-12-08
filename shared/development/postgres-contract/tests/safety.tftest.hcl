@@ -1,4 +1,7 @@
 mock_provider "aws" {
+  mock_data "aws_db_instances" {
+    defaults = { instance_identifiers = ["mark8ly-development-dbinstance-ddaaokfm"] }
+  }
   mock_data "aws_caller_identity" {
     defaults = { account_id = "737498657979" }
   }
