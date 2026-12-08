@@ -6,7 +6,7 @@ mock_provider "aws" {
     defaults = { account_id = "737498657979" }
   }
   mock_data "aws_db_instance" {
-    defaults = { resource_id = "db-INTIDZYQMZQ65HSYHGPVRMOYII", storage_encrypted = true, publicly_accessible = false }
+    defaults = { resource_id = "db-INTIDZYQMZQ65HSYHGPVRMOYII", storage_encrypted = true, publicly_accessible = false, engine_version = "17.9" }
   }
 }
 mock_provider "external" {
@@ -59,6 +59,10 @@ override_resource {
 
 run "shared_instance_is_retained_and_private" {
   command = plan
+  assert {
+    condition     = aws_db_instance.shared.engine_version == "17.9"
+    error_message = "The ownership handoff must preserve the exact running engine version."
+  }
   assert {
     condition     = aws_db_instance.shared.identifier == "development-dbinstance" && !aws_db_instance.shared.publicly_accessible && aws_db_instance.shared.storage_encrypted
     error_message = "Rename the retained private encrypted instance to the shared development name."

@@ -148,7 +148,7 @@ resource "aws_secretsmanager_secret" "master" {
 resource "aws_db_instance" "shared" {
   identifier                          = "development-dbinstance"
   engine                              = "postgres"
-  engine_version                      = "17"
+  engine_version                      = data.aws_db_instance.existing.engine_version
   instance_class                      = "db.t4g.micro"
   allocated_storage                   = 20
   max_allocated_storage               = 20
