@@ -24,6 +24,19 @@ variable "environments" {
   type        = list(string)
 }
 
+variable "repository_subject_prefixes" {
+  description = "Exact immutable GitHub OIDC prefixes for repositories using ID-based subjects"
+  type        = map(string)
+  default     = {}
+  validation {
+    condition = alltrue([
+      for repo, prefix in var.repository_subject_prefixes :
+      contains(var.repos, repo) && can(regex("^repo:[A-Za-z0-9_.-]+@[0-9]+/[A-Za-z0-9_.-]+@[0-9]+$", prefix))
+    ])
+    error_message = "Overrides must name an allowed repository and an exact immutable subject prefix."
+  }
+}
+
 resource "aws_iam_openid_connect_provider" "github" {
   url            = "https://token.actions.githubusercontent.com"
   client_id_list = ["sts.amazonaws.com"]
@@ -45,7 +58,7 @@ resource "aws_iam_role" "deploy" {
           "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
           "token.actions.githubusercontent.com:sub" = flatten([
             for r in var.repos : [
-              for e in var.environments : "repo:${var.github_org}/${r}:environment:${e}"
+              for e in var.environments : "${lookup(var.repository_subject_prefixes, r, "repo:${var.github_org}/${r}")}:environment:${e}"
             ]
           ])
         }

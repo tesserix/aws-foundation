@@ -61,6 +61,9 @@ module "github_development" {
   github_org   = local.github_org
   repos        = ["mark8ly", "roamie"]
   environments = ["development"]
+  repository_subject_prefixes = {
+    roamie = "repo:tesserix@263674381/roamie@1387237581"
+  }
 }
 
 module "github_platform" {
