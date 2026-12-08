@@ -25,6 +25,7 @@ jq -se '
   | any($resources[];
       .external!=true and (
         .parent==$parent or
+        ((.urn // "") | startswith("urn:pulumi:development::mark8ly::sst:aws:Postgres$")) or
         .urn==$group or
         .id=="sg-03269522663f1e0c4" or
         (.type=="aws:rds/instance:Instance" and (.id=="db-INTIDZYQMZQ65HSYHGPVRMOYII" or .id=="mark8ly-development-dbinstance-ddaaokfm"))

@@ -155,3 +155,13 @@ test("fails closed on unreadable, malformed or oversized state", () => {
     assert.equal(result.stdout.trim(), "");
   }
 });
+
+
+test("rejects a nested managed database child even when its immediate parent is external", () => {
+  assert.deepEqual(decision([external, {
+    type: "aws:secretsmanager/secretVersion:SecretVersion",
+    urn: "urn:pulumi:development::mark8ly::sst:aws:Postgres$aws:secretsmanager/secret:Secret$aws:secretsmanager/secretVersion:SecretVersion::DbNestedVersion",
+    parent: "urn:pulumi:development::mark8ly::sst:aws:Postgres$aws:secretsmanager/secret:Secret::DbSecret",
+    id: "nested",
+  }]), { released: "false" });
+});

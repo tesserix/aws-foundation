@@ -105,7 +105,7 @@ secret rotation or application role broadening are part of this procedure.
 ## Focused checks
 
 The `Shared development Postgres` workflow runs formatting/validation and mocked
-Terraform controls for all three stacks, plus eight shell-verifier cases. The
+Terraform controls for all three stacks, plus nine shell-verifier cases. The
 shell tests exercise release/multiple-owner/missing-state/parse/read/size failures
 and verify that sensitive sentinel values never enter output. AWS provider
 packages are locked for macOS ARM and Linux AMD64. The AWS and external providers
