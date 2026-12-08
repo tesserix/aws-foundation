@@ -1,0 +1,29 @@
+name: Helivanta development DNS
+on:
+  push:
+    paths: ["products/helivanta/development/dns/**", ".github/workflows/helivanta-development-dns.yml"]
+  pull_request:
+    paths: ["products/helivanta/development/dns/**", ".github/workflows/helivanta-development-dns.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: helivanta-development-dns-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: products/helivanta/development/dns
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd
+        with:
+          terraform_version: 1.15.5
+          terraform_wrapper: false
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -input=false -lockfile=readonly
+      - run: terraform validate -no-color
+      - run: terraform test -no-color

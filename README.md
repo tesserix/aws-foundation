@@ -10,8 +10,9 @@ Runs alongside the GKE cluster until each product has moved.
 | `accounts/` | Inside each member account: GitHub OIDC provider + `github-deploy` role | S3 |
 
 Accounts: `platform` (shared CMS and shared services), `prod`, `development`
-(torn down and brought up on demand). Product apps are deployed with SST from
-their own repos; this repo only holds what every product shares.
+(torn down and brought up on demand). Product runtimes remain in their owning
+repositories: Mark8ly uses SST and Helivanta uses Terraform. This repository
+owns shared foundations and delegated product DNS outside runtime teardown.
 
 ## First-time setup
 
@@ -73,3 +74,10 @@ allocate another dev RDS. Physical DB/state ownership stays in this repository,
 outside product teardown. The shared implementation uses Terraform; product
 runtime tooling remains product-owned. Prepared adoption source is not evidence
 that live handoff or database isolation acceptance has finished.
+
+## Helivanta development DNS
+
+The isolated [development DNS stack](products/helivanta/development/dns/README.md)
+owns `dev.helivanta.app` and publishes product-specific zone/delegation metadata.
+Its state is separate from shared Postgres and Helivanta runtime. Parent
+Cloudflare delegation and application HTTPS need separate live verification.

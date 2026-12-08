@@ -60,7 +60,10 @@ secret for product app connections or claim isolation from separate URI strings.
 4. With the named ownership action approved, freeze Mark8ly's automatic dev deploy
    for the short handoff, capture the current SST object/version and verify no
    update is active. Use supported `sst state remove` operations for the exact
-   database children before removing `Db`. In SST 4.17.2, removal matches every
+   database children (`DbInstance`, `DbSubnetGroup`, `DbParameterGroup`,
+   `DbProxySecretVersion`, `DbProxySecret`, `DbPassword`) before removing `Db`.
+   `DbPassword` is the existing random-password generator's state, not a request
+   to change the password. In SST 4.17.2, removal matches every
    logical resource with that name: `Db` matches both the component and the DB
    group. The supported command repairs dependency references and does not
    delete physical AWS objects. Inspect each proposed removal; do not remove
@@ -101,6 +104,26 @@ Owner transfer, database migrations, deletion and rollback remain approval-gated
 under the applicable working agreements. Prepared sources and passing mock tests
 are not approval or a completed live handoff. No production reads, data copy,
 secret rotation or application role broadening are part of this procedure.
+
+## Live metadata and pre-handoff preview — 2026-12-08
+
+Foundation commit `ad8d514ff2133dab248a5910d071440407e95c7f` passed
+[hosted checks](https://github.com/tesserix/aws-foundation/actions/runs/47976000147):
+11 mocked Terraform cases and nine ownership-verifier cases. The exact saved
+metadata plan was applied through the dev SSO profile: five SSM String creates,
+zero changes and zero deletions. The post-apply plan returned exit code 0 with
+no changes. Its remote state was verified versioned and encrypted with the
+existing state KMS key. Physical RDS ownership remains with SST; the live
+verifier returns `released=false`.
+
+Mark8ly commit `ff9eccc8b70e0792222d38aea3de25ae4c8c5aa4` passed its six
+preview-summary tests, then the [hosted SST preview](https://github.com/tesserix/mark8ly/actions/runs/47976588577)
+correctly failed with `unsafe=true`. It reads the existing DB/instance but would
+delete the old managed secret/version, password generator, subnet and parameter
+groups if deployed before state release. No deployment occurred. This is
+evidence that the guard stops an unsafe transition, not a successful reference
+handoff. State-only release, source persistence and foundation adoption remain
+pending named approval and a fresh safe hosted preview.
 
 ## Focused checks
 
