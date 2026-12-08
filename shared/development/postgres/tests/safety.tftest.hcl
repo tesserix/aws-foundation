@@ -79,6 +79,10 @@ run "shared_instance_is_retained_and_private" {
     condition     = anytrue([for p in aws_db_parameter_group.shared.parameter : p.name == "rds.force_ssl" && p.value == "1"])
     error_message = "The shared server must require TLS."
   }
+  assert {
+    condition     = !aws_db_instance.shared.auto_minor_version_upgrade && aws_db_instance.shared.performance_insights_enabled && aws_db_instance.shared.performance_insights_retention_period == 7
+    error_message = "Adoption must preserve existing maintenance policy and enabled performance monitoring."
+  }
 }
 
 run "refuse_two_active_owners" {
