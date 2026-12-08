@@ -53,6 +53,7 @@ jobs:
             shared/development/postgres-contract,
             shared/development/postgres,
             shared/development/parallel,
+            shared/development/messaging,
             modules/network,
           ]
     defaults:
