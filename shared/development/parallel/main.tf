@@ -1,6 +1,6 @@
 locals {
   prefix   = "/platform/development-next"
-  products = toset(["mark8ly", "roamie", "helivanta"])
+  products = toset(["mark8ly", "roamie"])
 }
 
 data "aws_caller_identity" "current" {
@@ -148,7 +148,7 @@ locals {
     resource-id       = aws_db_instance.shared.resource_id
     security-group-id = aws_security_group.database.id
     admin-secret-arn  = aws_db_instance.shared.master_user_secret[0].secret_arn
-    connection-budget = jsonencode({ mark8ly = 20, roamie = 8, helivanta = 8 })
+    connection-budget = jsonencode({ mark8ly = 20, roamie = 8 })
   }
 }
 
