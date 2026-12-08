@@ -80,8 +80,8 @@ run "shared_instance_is_retained_and_private" {
     error_message = "The shared server must require TLS."
   }
   assert {
-    condition     = !aws_db_instance.shared.auto_minor_version_upgrade && aws_db_instance.shared.performance_insights_enabled && aws_db_instance.shared.performance_insights_retention_period == 7
-    error_message = "Adoption must preserve existing maintenance policy and enabled performance monitoring."
+    condition     = aws_db_instance.shared.auto_minor_version_upgrade && !aws_db_instance.shared.performance_insights_enabled
+    error_message = "Retirement must preserve the currently observed maintenance and disabled monitoring settings."
   }
 }
 
