@@ -172,9 +172,9 @@ resource "aws_db_instance" "shared" {
   performance_insights_retention_period = 7
   allow_major_version_upgrade           = false
   apply_immediately                     = true
-  deletion_protection                   = true
+  deletion_protection                   = false
   skip_final_snapshot                   = false
-  final_snapshot_identifier             = "tesserix-development-postgres-final"
+  final_snapshot_identifier             = "development-mark8ly-retired-20261208"
   copy_tags_to_snapshot                 = true
   tags = merge(local.legacy_tags, {
     Name                    = "development-dbinstance"

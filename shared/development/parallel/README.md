@@ -3,8 +3,10 @@
 The owner changed the migration plan on 8 December 2026: create a new complete
 VPC and one new shared RDS for Roamie, Mark8ly and Helivanta, and keep the
 existing Mark8ly environment running until the new environment works. This
-supersedes using the original RDS as the final shared target. It does not
-approve retiring the old environment or changing production.
+supersedes using the original RDS as the final shared target. The owner subsequently approved retiring old Mark8ly development resources
+after the new services and URLs pass verification. See
+[the retirement record](../postgres/RETIREMENT.md). Production remains outside
+scope, and the old network must retain any remaining Helivanta dependency.
 
 ## Ownership and boundaries
 

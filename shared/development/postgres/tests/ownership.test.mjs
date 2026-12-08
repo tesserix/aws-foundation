@@ -181,3 +181,26 @@ test("component-version metadata cannot disguise a custom cloud owner", () => {
     outputs: { target: "Db", version: 2 },
   }]), { released: "false" });
 });
+
+const sharedClient = {
+  type: 'aws:ec2/securityGroup:SecurityGroup', external: true, id: 'sg-063735a2a54bb3fa3',
+  urn: 'urn:pulumi:development::mark8ly::aws:ec2/securityGroup:SecurityGroup::SharedApp',
+};
+const movedApis = ['MarketplaceAdminFunction','MarketplaceStorefrontFunction'].map(name => ({
+  type:'aws:lambda/function:Function',
+  urn:`urn:pulumi:development::mark8ly::sst:aws:Function$aws:lambda/function:Function::${name}`,
+  outputs:{vpcConfig:{vpcId:'vpc-0bdd0f13b1cb22fdd',securityGroupIds:['sg-063735a2a54bb3fa3']},environment:{variables:{DATABASE_ENDPOINT_REVISION:'development-shared-postgres.cjyq4ycy6k97.ap-south-1.rds.amazonaws.com'}}},
+}));
+
+test('accepts ownership release after both APIs move to the exact shared network and client group', () => {
+  assert.deepEqual(decision([sharedClient,...movedApis]),{released:'true'});
+  assert.deepEqual(decision([sharedClient,movedApis[0]]),{released:'false'});
+  assert.deepEqual(decision([...movedApis]),{released:'false'});
+  assert.deepEqual(decision([sharedClient,...movedApis,{...external,external:false}]),{released:'false'});
+  for (const field of ['vpc','group']) {
+    const invalid = structuredClone(movedApis);
+    if (field==='vpc') invalid[1].outputs.vpcConfig.vpcId='vpc-00fc458c02b82ce74';
+    else invalid[1].outputs.vpcConfig.securityGroupIds=['sg-old'];
+    assert.deepEqual(decision([sharedClient,...invalid]),{released:'false'});
+  }
+});

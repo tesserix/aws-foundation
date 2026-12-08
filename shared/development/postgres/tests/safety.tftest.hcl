@@ -68,8 +68,8 @@ run "shared_instance_is_retained_and_private" {
     error_message = "Rename the retained private encrypted instance to the shared development name."
   }
   assert {
-    condition     = aws_db_instance.shared.deletion_protection && !aws_db_instance.shared.skip_final_snapshot && aws_db_instance.shared.backup_retention_period >= 7
-    error_message = "A product teardown must not destroy or lose shared dev data."
+    condition     = !aws_db_instance.shared.deletion_protection && !aws_db_instance.shared.skip_final_snapshot && aws_db_instance.shared.final_snapshot_identifier == "development-mark8ly-retired-20261208" && aws_db_instance.shared.backup_retention_period >= 7
+    error_message = "Named legacy Mark8ly retirement must retain its encrypted final snapshot."
   }
   assert {
     condition     = length(one(aws_security_group.database.ingress).cidr_blocks) == 0 && length(one(aws_security_group.database.ingress).security_groups) == 4

@@ -37,5 +37,11 @@ jq -se '
       )
     ) as $owned
   | any($resources[]; .external==true and .type=="aws:rds/instance:Instance" and (.id=="db-INTIDZYQMZQ65HSYHGPVRMOYII" or .id=="mark8ly-development-dbinstance-ddaaokfm" or .id=="development-dbinstance")) as $referenced
-  | {released: (if ($owned|not) and $referenced then "true" else "false" end)}
+  | any($resources[]; .external==true and .type=="aws:ec2/securityGroup:SecurityGroup" and .id=="sg-063735a2a54bb3fa3" and .urn=="urn:pulumi:development::mark8ly::aws:ec2/securityGroup:SecurityGroup::SharedApp") as $sharedClient
+  | all(["MarketplaceAdminFunction","MarketplaceStorefrontFunction"][]; . as $name |
+      any($resources[]; .type=="aws:lambda/function:Function" and
+        .urn==("urn:pulumi:development::mark8ly::sst:aws:Function$aws:lambda/function:Function::"+$name) and
+        .outputs.vpcConfig.vpcId=="vpc-0bdd0f13b1cb22fdd" and
+        (.outputs.vpcConfig.securityGroupIds | index("sg-063735a2a54bb3fa3")!=null))) as $moved
+  | {released: (if ($owned|not) and ($referenced or ($sharedClient and $moved)) then "true" else "false" end)}
 ' "$capture" 2>/dev/null || fail
