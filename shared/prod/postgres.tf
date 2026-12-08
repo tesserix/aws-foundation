@@ -85,7 +85,8 @@ resource "aws_db_instance" "prod" {
   max_allocated_storage       = 100
   storage_type                = "gp3"
   storage_encrypted           = true
-  manage_master_user_password = true # master = migration/bootstrap user only; apps get their own roles
+  username                    = "postgres" # required for a new instance; same as development
+  manage_master_user_password = true       # master = migration/bootstrap user only; apps get their own roles
   publicly_accessible         = false
   multi_az                    = false # turn on when mark8ly needs AZ failover (~2x instance cost)
   db_subnet_group_name        = aws_db_subnet_group.prod.name
