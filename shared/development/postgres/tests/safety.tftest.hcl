@@ -10,11 +10,11 @@ override_resource {
 run "retain_source_recovery_material" {
   command = plan
   assert {
-    condition = aws_db_snapshot.final.db_snapshot_identifier == "development-mark8ly-final-20261208-091721" && aws_db_snapshot.final.db_instance_identifier == "development-dbinstance"
+    condition     = aws_db_snapshot.final.db_snapshot_identifier == "development-mark8ly-final-20261208-091721" && aws_db_snapshot.final.db_instance_identifier == "development-dbinstance"
     error_message = "Legacy recovery must refer to the exact final source snapshot."
   }
   assert {
-    condition = aws_secretsmanager_secret.master.recovery_window_in_days == 30 && aws_secretsmanager_secret.master.name == "mark8ly-development-DbProxySecret-btrtwbxf"
+    condition     = aws_secretsmanager_secret.master.recovery_window_in_days == 30 && aws_secretsmanager_secret.master.name == "mark8ly-development-DbProxySecret-btrtwbxf"
     error_message = "Retain the source master credential for snapshot recovery."
   }
 }
