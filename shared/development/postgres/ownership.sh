@@ -24,13 +24,18 @@ jq -se '
   | "urn:pulumi:development::mark8ly::aws:ec2/securityGroup:SecurityGroup::Db" as $group
   | any($resources[];
       .external!=true and (
+        .type=="sst:sst:Version" and
+        .urn=="urn:pulumi:development::mark8ly::sst:aws:Postgres$sst:sst:Version::DbVersion" and
+        .parent==$parent and .custom!=true and ((.id // "")=="") and
+        .outputs.target=="Db" and .outputs.version==2
+      | not) and (
         .parent==$parent or
         ((.urn // "") | startswith("urn:pulumi:development::mark8ly::sst:aws:Postgres$")) or
         .urn==$group or
         .id=="sg-03269522663f1e0c4" or
-        (.type=="aws:rds/instance:Instance" and (.id=="db-INTIDZYQMZQ65HSYHGPVRMOYII" or .id=="mark8ly-development-dbinstance-ddaaokfm"))
+        (.type=="aws:rds/instance:Instance" and (.id=="db-INTIDZYQMZQ65HSYHGPVRMOYII" or .id=="mark8ly-development-dbinstance-ddaaokfm" or .id=="development-dbinstance"))
       )
     ) as $owned
-  | any($resources[]; .external==true and .type=="aws:rds/instance:Instance" and (.id=="db-INTIDZYQMZQ65HSYHGPVRMOYII" or .id=="mark8ly-development-dbinstance-ddaaokfm")) as $referenced
+  | any($resources[]; .external==true and .type=="aws:rds/instance:Instance" and (.id=="db-INTIDZYQMZQ65HSYHGPVRMOYII" or .id=="mark8ly-development-dbinstance-ddaaokfm" or .id=="development-dbinstance")) as $referenced
   | {released: (if ($owned|not) and $referenced then "true" else "false" end)}
 ' "$capture" 2>/dev/null || fail

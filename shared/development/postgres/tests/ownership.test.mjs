@@ -165,3 +165,19 @@ test("rejects a nested managed database child even when its immediate parent is 
     id: "nested",
   }]), { released: "false" });
 });
+
+
+test("accepts exact non-cloud component-version metadata on a read-only reference", () => {
+  assert.deepEqual(decision([external, {
+    urn: "urn:pulumi:development::mark8ly::sst:aws:Postgres$sst:sst:Version::DbVersion",
+    type: "sst:sst:Version", parent, custom: false, outputs: { target: "Db", version: 2 },
+  }]), { released: "true" });
+});
+
+test("component-version metadata cannot disguise a custom cloud owner", () => {
+  assert.deepEqual(decision([external, {
+    urn: "urn:pulumi:development::mark8ly::sst:aws:Postgres$sst:sst:Version::DbVersion",
+    type: "sst:sst:Version", parent, custom: true, id: "unexpected-owner",
+    outputs: { target: "Db", version: 2 },
+  }]), { released: "false" });
+});
