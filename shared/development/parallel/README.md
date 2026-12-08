@@ -1,7 +1,14 @@
+# Current status
+
+The shared environment is live for Mark8ly and Roamie. Helivanta AWS dev was
+explicitly retired, including its unused shared client group. The legacy VPC
+and both old RDS instances are deleted. See [current ownership](../README.md).
+The remaining text records the original creation/capacity sequence.
+
 # Parallel shared development environment
 
 The owner changed the migration plan on 8 December 2026: create a new complete
-VPC and one new shared RDS for Roamie, Mark8ly and Helivanta, and keep the
+VPC and one new shared RDS for Roamie and Mark8ly, and keep the
 existing Mark8ly environment running until the new environment works. This
 supersedes using the original RDS as the final shared target. The owner subsequently approved retiring old Mark8ly development resources
 after the new services and URLs pass verification. See
@@ -29,7 +36,7 @@ not grow automatically; larger capacity requires a separately reviewed change.
 
 One RDS is shared physically. Each product retains its own logical database,
 restricted runtime/migration roles and scoped credentials. Initial runtime
-connection budgets are Mark8ly 20, Roamie 8 and Helivanta 8. Enforce these caps
+connection budgets are Mark8ly 20 and Roamie 8. Enforce these caps
 in the application stacks and verify the actual server connection limit before
 starting traffic. The master credential is managed by RDS/Secrets Manager;
 only bootstrap tasks may read it. Runtime roles must not inherit master rights.

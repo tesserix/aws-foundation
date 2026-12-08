@@ -76,7 +76,6 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: "24"
-      - run: bash -n shared/development/postgres/ownership.sh
-      - run: node --test shared/development/postgres/tests/*.test.mjs
+      - run: node --test scripts/*.test.mjs
       - run: bash -n shared/development/parallel/snapshot-provenance.sh
       - run: node --test shared/development/parallel/tests/*.test.mjs

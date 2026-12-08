@@ -43,3 +43,16 @@ The old VPC also contains `helivanta-development` RDS,
 that dependency remains. Remove legacy product SGs/namespaces only after RDS
 and ENI references are gone. Keep normal dev delivery represented in the
 Mark8ly SST stack and the active source-checked GitHub workflow.
+
+
+## Completion
+
+Both legacy RDS instances and their platform resources were deleted. The old
+VPC/NAT/ASG/interfaces/security groups/subnets/routes/private namespace were
+removed using the owner-authorized manual fallback, with captures under
+`~/.local/state/tesserix-parallel-dev/2026-12-08/network-retirement/`.
+The obsolete management network module has an explicit state-forget tombstone;
+management backend access returned 403, so its stale records are removed on the
+next authorized management apply. Canonical metadata is now owned by the dev
+contract stack and points at the new shared environment. Recovery snapshots,
+required keys and the shared state backend remain retained deliberately.
