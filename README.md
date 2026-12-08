@@ -61,3 +61,15 @@ Give the `production` environment a required reviewer in GitHub.
 
 See [docs/migration](docs/migration/README.md): principles, inventory template, target patterns,
 phases, cutover runbook and gotchas.
+
+
+## Shared development database
+
+Development products share one RDS Postgres instance while keeping separate
+logical databases, roles and credentials. The [adoption procedure](shared/development/README.md)
+records the exact existing Mark8ly survivor, metadata contract and source/state
+handoff. New product deployments must consume that shared contract and must not
+allocate another dev RDS. Physical DB/state ownership stays in this repository,
+outside product teardown. The shared implementation uses Terraform; product
+runtime tooling remains product-owned. Prepared adoption source is not evidence
+that live handoff or database isolation acceptance has finished.

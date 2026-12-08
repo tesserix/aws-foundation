@@ -1,0 +1,72 @@
+mock_provider "aws" {
+  mock_data "aws_caller_identity" {
+    defaults = { account_id = "737498657979" }
+  }
+  mock_data "aws_db_instance" {
+    defaults = { resource_id = "db-INTIDZYQMZQ65HSYHGPVRMOYII", storage_encrypted = true, publicly_accessible = false }
+  }
+}
+mock_provider "external" {
+  mock_data "external" {
+    defaults = { result = { released = "true" } }
+  }
+}
+
+override_resource {
+  target = aws_db_instance.shared
+  values = { id = "mark8ly-development-dbinstance-ddaaokfm", resource_id = "db-INTIDZYQMZQ65HSYHGPVRMOYII" }
+}
+override_resource {
+  target = aws_db_subnet_group.shared
+  values = { id = "mark8ly-development-dbsubnetgroup-fzunubcz" }
+}
+override_resource {
+  target = aws_db_parameter_group.shared
+  values = { id = "mark8ly-development-dbparametergroup-huaanwod" }
+}
+override_resource {
+  target = aws_security_group.database
+  values = { id = "sg-03269522663f1e0c4" }
+}
+override_resource {
+  target = aws_secretsmanager_secret.master
+  values = { arn = "arn:aws:secretsmanager:ap-south-1:737498657979:secret:mark8ly-development-DbProxySecret-btrtwbxf-2Hm0YD" }
+}
+
+run "shared_instance_is_retained_and_private" {
+  command = plan
+  assert {
+    condition     = aws_db_instance.shared.identifier == "mark8ly-development-dbinstance-ddaaokfm" && !aws_db_instance.shared.publicly_accessible && aws_db_instance.shared.storage_encrypted
+    error_message = "Adoption must preserve the private encrypted existing instance."
+  }
+  assert {
+    condition     = aws_db_instance.shared.deletion_protection && !aws_db_instance.shared.skip_final_snapshot && aws_db_instance.shared.backup_retention_period >= 7
+    error_message = "A product teardown must not destroy or lose shared dev data."
+  }
+  assert {
+    condition     = length(one(aws_security_group.database.ingress).cidr_blocks) == 0 && length(one(aws_security_group.database.ingress).security_groups) == 3
+    error_message = "Shared database ingress must use the three approved client groups, never a whole-VPC CIDR."
+  }
+  assert {
+    condition     = anytrue([for p in aws_db_parameter_group.shared.parameter : p.name == "rds.force_ssl" && p.value == "1"])
+    error_message = "The shared server must require TLS."
+  }
+}
+
+run "refuse_two_active_owners" {
+  command = plan
+  override_data {
+    target = data.external.ownership
+    values = { result = { released = "false" } }
+  }
+  expect_failures = [terraform_data.ownership_gate]
+}
+
+run "reject_another_instance" {
+  command = plan
+  override_data {
+    target = data.aws_db_instance.existing
+    values = { resource_id = "db-foreign", storage_encrypted = true, publicly_accessible = false }
+  }
+  expect_failures = [data.aws_db_instance.existing]
+}
