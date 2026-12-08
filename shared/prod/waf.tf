@@ -18,7 +18,7 @@ locals {
 resource "aws_wafv2_web_acl" "cloudfront" {
   provider    = aws.us_east_1
   name        = "prod-cloudfront"
-  description = "Shared edge ACL for every product's CloudFront distributions"
+  description = "Shared edge ACL for all product CloudFront distributions"
   scope       = "CLOUDFRONT"
 
   default_action {
@@ -102,7 +102,7 @@ resource "aws_wafv2_web_acl" "cloudfront" {
 # apps, not through CloudFront, so they need a regional ACL in Mumbai.
 resource "aws_wafv2_web_acl" "cognito" {
   name        = "prod-cognito"
-  description = "Shared ACL for every product's Cognito user pools"
+  description = "Shared ACL for all product Cognito user pools"
   scope       = "REGIONAL"
 
   default_action {
