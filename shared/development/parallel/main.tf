@@ -95,7 +95,7 @@ resource "aws_db_parameter_group" "shared" {
   parameter {
     name         = "rds.force_ssl"
     value        = "1"
-    apply_method = "immediate"
+    apply_method = "pending-reboot"
   }
   parameter {
     name         = "rds.logical_replication"
