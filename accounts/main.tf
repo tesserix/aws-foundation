@@ -91,24 +91,24 @@ module "network_prod" {
   cidr      = "10.10.0.0/16"
 }
 
-# Development is brought up on demand: set to false and apply to tear its network down.
-variable "development_network" {
-  type    = bool
-  default = true
+# The owner approved manual legacy dev cleanup after moving its products.
+# Management state access is unavailable to the dev SSO identity; forget these
+# already-retired entries on the next authorized management-state apply.
+removed {
+  from = module.network_development
+  lifecycle { destroy = false }
 }
 
-module "network_development" {
-  count     = var.development_network ? 1 : 0
-  source    = "../modules/network"
-  providers = { aws = aws.development }
-  name      = "development"
-  cidr      = "10.20.0.0/16"
+data "aws_ssm_parameter" "shared_development_vpc" {
+  provider        = aws.development
+  name            = "/platform/development-next/network/vpc-id"
+  with_decryption = false
 }
 
 output "networks" {
   value = {
     prod        = module.network_prod.vpc_id
-    development = one(module.network_development[*].vpc_id)
+    development = nonsensitive(data.aws_ssm_parameter.shared_development_vpc.value)
   }
 }
 
