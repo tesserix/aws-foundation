@@ -1,50 +1,30 @@
-# Helivanta development DNS
+# Helivanta shared development DNS
 
-This foundation-owned Terraform state manages only the public
-`dev.helivanta.app` hosted zone and two non-secret SSM metadata parameters in
-development account `737498657979`. It uses the existing encrypted shared state
-bucket with the separate key `products/helivanta/development/dns.tfstate`.
-It does not own `helivanta.app`, the parent Cloudflare zone, application records,
-certificates, runtime, shared RDS or shared network resources.
+This independent foundation state owns the public `dev.helivanta.app` Route 53
+zone, four unproxied NS records in Cloudflare zone
+`e76d96d83878f5121cd527d34da713d7`, and its nonsecret SSM contract:
+`/platform/dns/helivanta-development/{name-servers,zone-id}`. It runs in development
+account `737498657979`, region `ap-south-1`, using the existing encrypted locked
+shared backend. It creates no VPC, RDS, public compute or product data store.
 
-After hosted checks pass, verify the dev SSO identity and review a saved plan
-expecting exactly three creates. Apply only that plan. Publish the four returned
-name servers as the `dev` NS record in the parent Cloudflare zone. Preserve all
-existing parent/apex records. Verify delegation against the authoritative parent
-and public resolvers before requesting a certificate or pointing application
-traffic at an edge distribution. A hosted zone without delegation is not live
-DNS, and delegated DNS without an app is not a completed dev deployment.
+The production `helivanta.app` Cloudflare tunnel remains untouched. The product
+runtime must consume the delegated zone metadata and own its certificate and
+actual service alias records. Delegation alone does not make HTTPS work: publish
+the application alias only after its real AWS runtime is healthy and accepted.
+Do not point dev to a placeholder or the existing GKE tunnel to imply migration.
+The new public hosted zone costs approximately USD 0.50/month plus DNS queries.
 
-Consumers read `/platform/dns/helivanta-development/zone-id` and the JSON array
-at `/platform/dns/helivanta-development/name-servers`. Product runtime teardown
-retains this zone, its metadata and state. `prevent_destroy` protects all three
-resources, and `force_destroy=false` prevents erasing application records.
-Changing or deleting the delegated zone needs a named action and captures of
-the zone, records, delegation and state before modifying those guards.
+Use verified dev AWS credentials and the authorized Cloudflare DNS token through
+the provider environment, never literals, arguments or committed tfvars. Review
+and capture a saved plan before applying. The expected initial plan contains one
+zone, four parent NS records and two SSM parameters; no existing-resource
+deletion/update. Keep raw state/plans/logs private. Product teardown must never
+destroy this foundation zone or its shared backend.
 
-The focused workflow runs mocked Terraform tests with no AWS credentials. It
-checks the exact public development domain, product-specific metadata and
-wrong-account refusal. Live delegation, certificate and HTTPS acceptance are
-separate checks; no production DNS change is authorized by this stack.
+Run `terraform init`, `terraform fmt -check`, `terraform validate` and
+`terraform test`. Tests mock both providers and prove exact-domain delegation,
+matching nameservers, scoped metadata and rejection of another AWS account.
 
-## Live record — 2026-12-08
-
-Source `13bbb2e06a1d58c18b0db504942724722bb2c334` passed the
-[hosted DNS checks](https://github.com/tesserix/aws-foundation/actions/runs/47977545903)
-with two mocked cases. The saved real plan was applied through the verified dev
-SSO profile: three creates, zero changes and zero deletions. AWS confirms public
-zone `Z02669133AFNK6NM985YO` for `dev.helivanta.app.` and versioned SSE-KMS state
-under the exact backend key above. The shared Postgres workflow also passed at
-the same source revision; neither apply modified Postgres or Mark8ly.
-
-Parent delegation requires an NS record named `dev` in `helivanta.app`:
-
-- `ns-1164.awsdns-17.org`
-- `ns-1679.awsdns-17.co.uk`
-- `ns-248.awsdns-31.com`
-- `ns-822.awsdns-38.net`
-
-Cloudflare is signed out in the available Chrome session; user sign-in was
-requested. `dig +short NS dev.helivanta.app` returned no records after creation.
-Parent delegation, certificate, edge runtime and application HTTPS remain
-unverified. No parent/apex record has been changed.
+This reactivates the retained foundation owner at state key
+`products/helivanta/development/dns.tfstate`. The previous zone was retired; its
+old zone ID and nameservers are historical and must not be reused.
