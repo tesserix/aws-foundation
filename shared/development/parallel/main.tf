@@ -114,7 +114,7 @@ resource "aws_db_instance" "shared" {
   instance_class              = "db.t4g.micro"
   availability_zone           = "ap-south-1c"
   allocated_storage           = data.aws_db_snapshot.seed.allocated_storage
-  max_allocated_storage       = 50
+  max_allocated_storage       = data.aws_db_snapshot.seed.allocated_storage
   storage_type                = "gp3"
   storage_encrypted           = true
   kms_key_id                  = data.aws_db_snapshot.seed.kms_key_id

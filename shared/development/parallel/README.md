@@ -21,6 +21,10 @@ The existing `/platform/network/*` and `/platform/postgres/*` parameters remain
 bound to the old environment. Building this stack does not change existing
 application endpoints, VPCs, database connections, identity pools or DNS.
 
+The owner requires minimum dev sizing: one `db.t4g.micro`, 20 GiB allocated
+and maximum storage, no replica/Multi-AZ, and one `t4g.nano` NAT. Storage does
+not grow automatically; larger capacity requires a separately reviewed change.
+
 One RDS is shared physically. Each product retains its own logical database,
 restricted runtime/migration roles and scoped credentials. Initial runtime
 connection budgets are Mark8ly 20, Roamie 8 and Helivanta 8. Enforce these caps

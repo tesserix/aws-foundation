@@ -42,6 +42,10 @@ run "parallel_target_is_private_shared_and_preserves_source" {
     error_message = "Use the Mumbai zone that AWS reports has shared micro RDS capacity."
   }
   assert {
+    condition     = aws_db_instance.shared.instance_class == "db.t4g.micro" && aws_db_instance.shared.allocated_storage == 20 && aws_db_instance.shared.max_allocated_storage == 20 && !aws_db_instance.shared.multi_az
+    error_message = "Keep shared dev at one micro instance and 20 GiB, without automatic storage growth."
+  }
+  assert {
     condition     = toset(keys(aws_security_group.client)) == toset(["mark8ly", "roamie", "helivanta"])
     error_message = "All three products share the VPC/RDS with scoped client groups."
   }
