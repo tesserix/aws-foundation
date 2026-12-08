@@ -14,7 +14,8 @@ GRANT CONNECT ON DATABASE mark8ly_marketplace_api TO audit_reader;
 SQL
 
 script="$(dirname "$0")/../business-database-access.sql"
-if [[ -f "$script" ]]; then psql -X -v ON_ERROR_STOP=1 -f "$script"; fi
+psql -X -v ON_ERROR_STOP=1 -f "$script"
+psql -X -v ON_ERROR_STOP=1 -f "$script"
 
 psql -X -v ON_ERROR_STOP=1 <<'SQL'
 DO $$ BEGIN
@@ -30,3 +31,14 @@ DO $$ BEGIN
   END IF;
 END $$;
 SQL
+
+PGPASSWORD=synthetic-acl-only psql -X -v ON_ERROR_STOP=1 -U marketplace_app -d mark8ly_marketplace_api -c 'CREATE TEMP TABLE connection_receipt(id integer)'
+PGPASSWORD=synthetic-acl-only psql -X -v ON_ERROR_STOP=1 -U openfga -d openfga -c 'SELECT 1'
+for role in openfga future_product; do
+  if error=$(PGPASSWORD=synthetic-acl-only psql -X -U "$role" -d mark8ly_marketplace_api -c 'SELECT 1' 2>&1); then
+    printf '%s\n' 'Unexpected cross-product connection success' >&2
+    exit 1
+  fi
+  [[ "$error" == *"permission denied for database"* ]]
+done
+printf '%s\n' 'Database access isolation, replay, explicit grants and actual connection denials passed.'
