@@ -8,6 +8,7 @@ Runs alongside the GKE cluster until each product has moved.
 | `bootstrap/` | S3 bucket for Terraform state | local (run once) |
 | `org/` | Organization, member accounts, guardrail SCPs, org CloudTrail, budget, anomaly alerts | S3 |
 | `accounts/` | Inside each member account: GitHub OIDC provider + `github-deploy` role | S3 |
+| `shared/prod/` | Prod Postgres (foundation-owned) and the shared WAF web ACLs | S3 |
 
 Accounts: `platform` (shared CMS and shared services), `prod`, `development`
 (torn down and brought up on demand). Product runtimes remain in their owning
