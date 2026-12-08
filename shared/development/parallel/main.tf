@@ -31,10 +31,11 @@ data "aws_db_snapshot" "seed" {
 }
 
 module "network" {
-  source           = "../../../modules/network"
-  name             = "development-shared"
-  cidr             = "10.40.0.0/16"
-  parameter_prefix = "${local.prefix}/network"
+  source             = "../../../modules/network"
+  name               = "development-shared"
+  cidr               = "10.40.0.0/16"
+  parameter_prefix   = "${local.prefix}/network"
+  availability_zones = ["ap-south-1a", "ap-south-1b", "ap-south-1c"]
 }
 
 resource "aws_ssm_parameter" "public_subnets" {
@@ -111,6 +112,7 @@ resource "aws_db_instance" "shared" {
   engine_version              = data.aws_db_snapshot.seed.engine_version
   port                        = 5432
   instance_class              = "db.t4g.micro"
+  availability_zone           = "ap-south-1c"
   allocated_storage           = data.aws_db_snapshot.seed.allocated_storage
   max_allocated_storage       = 50
   storage_type                = "gp3"

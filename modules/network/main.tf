@@ -27,8 +27,18 @@ variable "parameter_prefix" {
   }
 }
 
+variable "availability_zones" {
+  description = "Ordered Mumbai zones; append capacity zones without reordering existing subnets"
+  type        = list(string)
+  default     = ["ap-south-1a", "ap-south-1b"]
+  validation {
+    condition     = length(var.availability_zones) >= 2 && length(distinct(var.availability_zones)) == length(var.availability_zones) && alltrue([for az in var.availability_zones : can(regex("^ap-south-1[a-z]$", az))])
+    error_message = "Choose at least two distinct Mumbai availability zones."
+  }
+}
+
 locals {
-  azs = ["ap-south-1a", "ap-south-1b"] # RDS needs subnets in two AZs
+  azs = var.availability_zones
 }
 
 module "vpc" {

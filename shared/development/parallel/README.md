@@ -9,7 +9,7 @@ approve retiring the old environment or changing production.
 ## Ownership and boundaries
 
 This foundation stack owns the new `development-shared` VPC (`10.40.0.0/16`),
-two private and two public subnets, one auto-healing fck-nat instance, an S3
+three private and three public subnets, one auto-healing fck-nat instance, an S3
 endpoint, the private encrypted `development-shared-postgres` instance, scoped
 product client groups and non-secret metadata. It uses its own encrypted state
 key `platform/development/parallel.tfstate` in the retained foundation backend.
@@ -73,3 +73,16 @@ Local development builds/tests/runs and direct dev pushes/deployments are
 owner-authorized. Keep the checked-in source, exact images and live target
 consistent. Production rollout, deletion, replacement, rotation and rollback
 retain their specific approval requirements.
+
+## Initial capacity recovery
+
+The first create applied the new VPC/network but AWS rejected RDS in the a/b
+subnet set and temporarily lacked NAT nano capacity in zone a. The NAT ASG then
+recovered automatically with one healthy nano instance. Its failed-create marker
+was reconciled only after capturing remote state and verifying the exact new VPC,
+instance type and healthy desired count. No AWS resource was replaced.
+
+The network appends zone c without changing a/b subnet indexes, and the new RDS
+is explicitly placed in c according to AWS's capacity response. Existing subnet,
+NAT and old-environment resources are retained. Review the follow-up plan for
+zero deletion/replacement before resuming creation.

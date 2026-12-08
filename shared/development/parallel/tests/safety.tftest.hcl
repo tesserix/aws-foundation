@@ -15,8 +15,8 @@ override_module {
   target = module.network
   outputs = {
     vpc_id                = "vpc-0123456789abcdef0"
-    private_subnet_ids    = ["subnet-00000000000000003", "subnet-00000000000000004"]
-    public_subnet_ids     = ["subnet-00000000000000001", "subnet-00000000000000002"]
+    private_subnet_ids    = ["subnet-00000000000000003", "subnet-00000000000000004", "subnet-00000000000000006"]
+    public_subnet_ids     = ["subnet-00000000000000001", "subnet-00000000000000002", "subnet-00000000000000005"]
     nat_security_group_id = "sg-0123456789abcdef0"
   }
 }
@@ -36,6 +36,10 @@ run "parallel_target_is_private_shared_and_preserves_source" {
   assert {
     condition     = aws_db_instance.shared.storage_encrypted && !aws_db_instance.shared.publicly_accessible && aws_db_instance.shared.manage_master_user_password && aws_db_instance.shared.deletion_protection && !aws_db_instance.shared.skip_final_snapshot
     error_message = "The parallel target needs private encrypted storage, managed master credentials and retention."
+  }
+  assert {
+    condition     = aws_db_instance.shared.availability_zone == "ap-south-1c"
+    error_message = "Use the Mumbai zone that AWS reports has shared micro RDS capacity."
   }
   assert {
     condition     = toset(keys(aws_security_group.client)) == toset(["mark8ly", "roamie", "helivanta"])

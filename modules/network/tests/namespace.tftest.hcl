@@ -1,15 +1,6 @@
 mock_provider "aws" {}
 mock_provider "cloudinit" {}
 override_module {
-  target = module.vpc
-  outputs = {
-    vpc_id                  = "vpc-0123456789abcdef0"
-    public_subnets          = ["subnet-00000000000000001", "subnet-00000000000000002"]
-    private_subnets         = ["subnet-00000000000000003", "subnet-00000000000000004"]
-    private_route_table_ids = ["rtb-00000000000000001", "rtb-00000000000000002"]
-  }
-}
-override_module {
   target  = module.nat
   outputs = { security_group_id = "sg-0123456789abcdef0" }
 }
@@ -30,7 +21,18 @@ run "parallel_metadata_never_overwrites_existing_consumers" {
 run "existing_network_contract_is_unchanged" {
   command = plan
   assert {
-    condition     = aws_ssm_parameter.vpc_id.name == "/platform/network/vpc-id" && aws_ssm_parameter.private_subnet_ids.name == "/platform/network/private-subnet-ids"
+    condition     = aws_ssm_parameter.vpc_id.name == "/platform/network/vpc-id" && aws_ssm_parameter.private_subnet_ids.name == "/platform/network/private-subnet-ids" && module.vpc.azs == tolist(["ap-south-1a", "ap-south-1b"])
     error_message = "The default must preserve the existing product network contract."
+  }
+}
+
+run "adds_capacity_zone_without_reordering_existing_subnets" {
+  command = plan
+  variables {
+    availability_zones = ["ap-south-1a", "ap-south-1b", "ap-south-1c"]
+  }
+  assert {
+    condition     = module.vpc.azs == tolist(["ap-south-1a", "ap-south-1b", "ap-south-1c"]) && length(module.vpc.private_subnets) == 3 && length(module.vpc.public_subnets) == 3
+    error_message = "Append capacity zone without reordering: zones=${jsonencode(module.vpc.azs)}, private=${length(module.vpc.private_subnets)}, public=${length(module.vpc.public_subnets)}."
   }
 }
