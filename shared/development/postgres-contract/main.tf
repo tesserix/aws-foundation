@@ -34,7 +34,7 @@ data "aws_caller_identity" "current" {
 data "aws_db_instances" "shared" {
   filter {
     name   = "dbi-resource-id"
-    values = ["db-INTIDZYQMZQ65HSYHGPVRMOYII"]
+    values = ["db-3JVMXNZ43HN2PRVLUOVJWQSAQU"]
   }
 }
 
@@ -42,7 +42,7 @@ data "aws_db_instance" "shared" {
   db_instance_identifier = one(data.aws_db_instances.shared.instance_identifiers)
   lifecycle {
     postcondition {
-      condition     = self.resource_id == "db-INTIDZYQMZQ65HSYHGPVRMOYII" && self.storage_encrypted && !self.publicly_accessible && length(self.vpc_security_groups) == 1 && contains(self.vpc_security_groups, "sg-03269522663f1e0c4")
+      condition     = self.resource_id == "db-3JVMXNZ43HN2PRVLUOVJWQSAQU" && self.storage_encrypted && !self.publicly_accessible && length(self.vpc_security_groups) == 1 && contains(self.vpc_security_groups, nonsensitive(data.aws_ssm_parameter.next["postgres/security-group-id"].value))
       error_message = "The shared dev RDS must be the verified, private, encrypted existing instance."
     }
   }
@@ -54,7 +54,9 @@ locals {
     endpoint          = data.aws_db_instance.shared.address
     port              = tostring(data.aws_db_instance.shared.port)
     resource-id       = data.aws_db_instance.shared.resource_id
-    security-group-id = "sg-03269522663f1e0c4"
+    security-group-id = nonsensitive(data.aws_ssm_parameter.next["postgres/security-group-id"].value)
+    admin-secret-arn  = nonsensitive(data.aws_ssm_parameter.next["postgres/admin-secret-arn"].value)
+    connection-budget = nonsensitive(data.aws_ssm_parameter.next["postgres/connection-budget"].value)
   }
 }
 
@@ -64,4 +66,63 @@ resource "aws_ssm_parameter" "metadata" {
   type     = "String"
   value    = each.value
   lifecycle { prevent_destroy = true }
+}
+
+locals {
+  next_fields = toset([
+    "network/vpc-id", "network/private-subnet-ids", "network/public-subnet-ids",
+    "postgres/security-group-id", "postgres/admin-secret-arn", "postgres/connection-budget",
+    "postgres/clients/mark8ly/security-group-id", "postgres/clients/roamie/security-group-id",
+  ])
+  network = {
+    for key in ["vpc-id", "private-subnet-ids", "public-subnet-ids"] : key => nonsensitive(data.aws_ssm_parameter.next["network/${key}"].value)
+  }
+  clients = toset(["mark8ly", "roamie"])
+}
+
+data "aws_ssm_parameter" "next" {
+  for_each        = local.next_fields
+  name            = "/platform/development-next/${each.key}"
+  with_decryption = false
+  lifecycle {
+    postcondition {
+      condition     = contains(["String", "StringList"], self.type)
+      error_message = "The public development contract may contain metadata only."
+    }
+  }
+}
+
+data "aws_security_group" "shared" {
+  id = nonsensitive(data.aws_ssm_parameter.next["postgres/security-group-id"].value)
+  lifecycle {
+    postcondition {
+      condition     = self.vpc_id == "vpc-0bdd0f13b1cb22fdd" && nonsensitive(data.aws_ssm_parameter.next["network/vpc-id"].value) == self.vpc_id
+      error_message = "The canonical contract must use the verified shared development VPC."
+    }
+  }
+}
+
+resource "aws_ssm_parameter" "network" {
+  for_each = local.network
+  name     = "/platform/network/${each.key}"
+  type     = each.key == "vpc-id" ? "String" : "StringList"
+  value    = each.value
+  lifecycle { prevent_destroy = true }
+}
+
+resource "aws_ssm_parameter" "client" {
+  for_each = local.clients
+  name     = "/platform/postgres/clients/${each.key}/security-group-id"
+  type     = "String"
+  value    = nonsensitive(data.aws_ssm_parameter.next["postgres/clients/${each.key}/security-group-id"].value)
+  lifecycle { prevent_destroy = true }
+}
+
+import {
+  to = aws_ssm_parameter.network["vpc-id"]
+  id = "/platform/network/vpc-id"
+}
+import {
+  to = aws_ssm_parameter.network["private-subnet-ids"]
+  id = "/platform/network/private-subnet-ids"
 }
