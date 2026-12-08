@@ -13,10 +13,10 @@ provider "aws" {
   allowed_account_ids = ["737498657979"]
   default_tags {
     tags = {
-      product     = "helivanta"
+      product     = "shared"
       environment = "development"
       managed-by  = "terraform"
-      stack       = "helivanta-development-state"
+      stack       = "shared-development-state"
     }
   }
 }
@@ -25,13 +25,13 @@ data "aws_caller_identity" "current" {
   lifecycle {
     postcondition {
       condition     = self.account_id == "737498657979"
-      error_message = "Helivanta development state belongs only in account 737498657979."
+      error_message = "Shared development state belongs only in account 737498657979."
     }
   }
 }
 
 resource "aws_kms_key" "state" {
-  description             = "Helivanta development Terraform state encryption"
+  description             = "Shared development Terraform state encryption"
   enable_key_rotation     = true
   deletion_window_in_days = 30
   lifecycle { prevent_destroy = true }
