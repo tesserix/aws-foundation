@@ -1,5 +1,12 @@
 # Shared development Postgres adoption
 
+The owner subsequently requested a **parallel new VPC and new shared RDS** for
+Roamie, Mark8ly and Helivanta, keeping the existing Mark8ly stack running until
+the replacement is verified. Follow [the parallel migration](parallel/README.md)
+for the current target. The in-place adoption/rename below describes the retained
+source and its recovery history; do not use it to redirect new products to the
+old environment or retire the source during the parallel build.
+
 All development products use one physical RDS in account `737498657979`, Mumbai,
 with independent logical databases, roles, migrations and scoped credentials.
 The existing survivor is `mark8ly-development-dbinstance-ddaaokfm`, resource ID

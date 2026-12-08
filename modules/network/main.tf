@@ -1,4 +1,4 @@
-# One VPC per account, shared by every product in it. Public subnets hold only the NAT
+# One foundation VPC shared by its product environment. Public subnets hold only the NAT
 # instance; apps (Lambda, RDS) live in private subnets. No NAT Gateway (~US$40/month):
 # a fck-nat t4g.nano in an auto-healing group of one does the same job for ~US$7-8.
 
@@ -15,6 +15,16 @@ variable "name" {
 variable "cidr" {
   description = "A /16 that doesn't overlap the other accounts' VPCs"
   type        = string
+}
+
+variable "parameter_prefix" {
+  description = "Non-secret metadata namespace; parallel networks must use a distinct prefix"
+  type        = string
+  default     = "/platform/network"
+  validation {
+    condition     = can(regex("^/platform(/[a-z0-9-]+)+$", var.parameter_prefix))
+    error_message = "Use an explicit platform metadata namespace without a trailing slash."
+  }
 }
 
 locals {
@@ -66,13 +76,13 @@ resource "aws_vpc_endpoint" "s3" {
 
 # Apps look the network up here instead of hard-coding ids.
 resource "aws_ssm_parameter" "vpc_id" {
-  name  = "/platform/network/vpc-id"
+  name  = "${var.parameter_prefix}/vpc-id"
   type  = "String"
   value = module.vpc.vpc_id
 }
 
 resource "aws_ssm_parameter" "private_subnet_ids" {
-  name  = "/platform/network/private-subnet-ids"
+  name  = "${var.parameter_prefix}/private-subnet-ids"
   type  = "StringList"
   value = join(",", module.vpc.private_subnets)
 }
@@ -83,4 +93,12 @@ output "vpc_id" {
 
 output "private_subnet_ids" {
   value = module.vpc.private_subnets
+}
+
+output "public_subnet_ids" {
+  value = module.vpc.public_subnets
+}
+
+output "nat_security_group_id" {
+  value = module.nat.security_group_id
 }

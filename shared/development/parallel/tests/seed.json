@@ -1,0 +1,16 @@
+{
+  "db_snapshot_arn": "arn:aws:rds:ap-south-1:737498657979:snapshot:development-shared-seed-test",
+  "db_instance_identifier": "development-dbinstance",
+  "encrypted": true,
+  "engine": "postgres",
+  "engine_version": "17.9",
+  "kms_key_id": "arn:aws:kms:ap-south-1:737498657979:key/d5896e6c-7fa7-4b2f-98b9-623987559fc9",
+  "allocated_storage": 20,
+  "snapshot_type": "manual",
+  "status": "available",
+  "vpc_id": "vpc-00fc458c02b82ce74",
+  "port": 5432,
+  "tags": {
+    "source-resource-id": "db-INTIDZYQMZQ65HSYHGPVRMOYII"
+  }
+}

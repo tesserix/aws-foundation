@@ -1,5 +1,12 @@
 # Shared development database rename and consumer cutover
 
+The owner subsequently requested a **parallel new VPC and new shared RDS** for
+Roamie, Mark8ly and Helivanta, keeping the existing Mark8ly stack running until
+the replacement is verified. Follow [the parallel migration](parallel/README.md)
+for the current target. The in-place adoption/rename below describes the retained
+source and its recovery history; do not use it to redirect new products to the
+old environment or retire the source during the parallel build.
+
 Requested target: `development-dbinstance` in AWS account `737498657979`, region
 `ap-south-1`, for Mark8ly, Roamie, fe3dr, Helivanta and future dev products. Keep
 the existing physical instance, resource ID `db-INTIDZYQMZQ65HSYHGPVRMOYII`, KMS

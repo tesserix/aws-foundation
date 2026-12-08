@@ -4,6 +4,7 @@ on:
     paths:
       [
         "state/development/**",
+        "modules/network/**",
         "shared/development/**",
         ".github/workflows/development-postgres.yml",
       ]
@@ -11,6 +12,7 @@ on:
     paths:
       [
         "state/development/**",
+        "modules/network/**",
         "shared/development/**",
         ".github/workflows/development-postgres.yml",
       ]
@@ -50,6 +52,8 @@ jobs:
             state/development,
             shared/development/postgres-contract,
             shared/development/postgres,
+            shared/development/parallel,
+            modules/network,
           ]
     defaults:
       run:
@@ -74,3 +78,5 @@ jobs:
           node-version: "24"
       - run: bash -n shared/development/postgres/ownership.sh
       - run: node --test shared/development/postgres/tests/*.test.mjs
+      - run: bash -n shared/development/parallel/snapshot-provenance.sh
+      - run: node --test shared/development/parallel/tests/*.test.mjs
