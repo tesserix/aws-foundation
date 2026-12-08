@@ -46,9 +46,14 @@ run "parallel_target_is_private_shared_and_preserves_source" {
     error_message = "Keep shared dev at one micro instance and 20 GiB, without automatic storage growth."
   }
   assert {
-    condition     = toset(keys(aws_security_group.client)) == toset(["mark8ly", "roamie"])
-    error_message = "The active Mark8ly and Roamie products retain scoped client groups after Helivanta retirement."
+    condition     = toset(keys(aws_security_group.client)) == toset(["mark8ly", "roamie", "helivanta"])
+    error_message = "Each requested product needs its own client group on the shared development network."
   }
+  assert {
+    condition     = jsondecode(aws_ssm_parameter.postgres["connection-budget"].value).helivanta == 8
+    error_message = "Helivanta must have an explicit eight-connection dev budget."
+  }
+
   assert {
     condition     = aws_ssm_parameter.postgres["instance-id"].name == "/platform/development-next/postgres/instance-id" && aws_ssm_parameter.public_subnets.name == "/platform/development-next/network/public-subnet-ids"
     error_message = "Existing network/database contract names must remain unchanged."

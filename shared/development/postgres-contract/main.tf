@@ -72,12 +72,12 @@ locals {
   next_fields = toset([
     "network/vpc-id", "network/private-subnet-ids", "network/public-subnet-ids",
     "postgres/security-group-id", "postgres/admin-secret-arn", "postgres/connection-budget",
-    "postgres/clients/mark8ly/security-group-id", "postgres/clients/roamie/security-group-id",
+    "postgres/clients/mark8ly/security-group-id", "postgres/clients/roamie/security-group-id", "postgres/clients/helivanta/security-group-id",
   ])
   network = {
     for key in ["vpc-id", "private-subnet-ids", "public-subnet-ids"] : key => nonsensitive(data.aws_ssm_parameter.next["network/${key}"].value)
   }
-  clients = toset(["mark8ly", "roamie"])
+  clients = toset(["mark8ly", "roamie", "helivanta"])
 }
 
 data "aws_ssm_parameter" "next" {

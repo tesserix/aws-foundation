@@ -1,8 +1,10 @@
 # Current status
 
-The shared environment is live for Mark8ly and Roamie. Helivanta AWS dev was
-explicitly retired, including its unused shared client group. The legacy VPC
-and both old RDS instances are deleted. See [current ownership](../README.md).
+The shared environment is live for Mark8ly and Roamie. After the legacy
+Helivanta retirement, the owner requested a fresh Helivanta application on this
+same VPC/RDS. Its isolated client group and eight-connection budget prepare
+that migration; they do not establish application readiness. The legacy VPC
+and both old RDS instances remain deleted. See [current ownership](../README.md).
 The remaining text records the original creation/capacity sequence.
 
 # Parallel shared development environment

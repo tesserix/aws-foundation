@@ -4,14 +4,14 @@ Account `737498657979`, region `ap-south-1`.
 
 | Owner | Active responsibility |
 |---|---|
-| `parallel/` | New shared VPC `vpc-0bdd0f13b1cb22fdd`, private RDS `development-shared-postgres`, one nano NAT, scoped Mark8ly/Roamie clients |
+| `parallel/` | New shared VPC `vpc-0bdd0f13b1cb22fdd`, private RDS `development-shared-postgres`, one nano NAT, scoped Mark8ly/Roamie/Helivanta clients |
 | `postgres-contract/` | Canonical `/platform/network/*` and `/platform/postgres/*` metadata, referencing the new shared environment |
 | `postgres/` | Legacy Mark8ly recovery snapshot/master-secret references; no live database/network |
 | `../../state/development/` | Shared encrypted/versioned state backend and state KMS key |
 
 Mark8ly and Roamie use one `db.t4g.micro`, 20 GiB, single-AZ RDS and one
 `t4g.nano` NAT. Logical databases and runtime credentials remain isolated.
-Connection budgets are Mark8ly 20 and Roamie 8; the measured PostgreSQL limit
+Connection budgets are Mark8ly 20, Roamie 8, and Helivanta 8; the measured PostgreSQL limit
 is 79 with three superuser-reserved connections. The next namespace
 `/platform/development-next/*` remains available to existing product stacks;
 the canonical names now resolve to the same shared service.
@@ -36,3 +36,12 @@ Product runtime and normal delivery belong to each product repository. Local
 builds/tests and direct verified development pushes/deployments are authorized;
 run affected checks and record the source/images and live results. Production
 and named destructive operations retain their own authorization boundaries.
+
+
+## Helivanta reactivation
+
+After retirement completed, the owner requested a fresh Helivanta development
+application on the shared VPC/RDS, with its own Lambda and `dev.helivanta.app`.
+This authorizes a new scoped client allocation and isolated logical database;
+retain the old recovery assets and do not recreate a dedicated RDS or network.
+Client allocation is infrastructure preparation, not application acceptance.
