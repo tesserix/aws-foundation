@@ -82,13 +82,21 @@ output "deploy_role_arns" {
   }
 }
 
-# --- Network: one VPC per account that runs workloads (platform gets one when the CMS moves) ---
+# --- Network: one VPC per account that runs workloads ---
 
 module "network_prod" {
   source    = "../modules/network"
   providers = { aws = aws.prod }
   name      = "prod"
   cidr      = "10.10.0.0/16"
+}
+
+# Console and platform-api (tesserix-home), off GKE. 10.20 was the retired dev VPC; skip it.
+module "network_platform" {
+  source    = "../modules/network"
+  providers = { aws = aws.platform }
+  name      = "platform"
+  cidr      = "10.30.0.0/16"
 }
 
 # The owner approved manual legacy dev cleanup after moving its products.
@@ -108,6 +116,7 @@ data "aws_ssm_parameter" "shared_development_vpc" {
 output "networks" {
   value = {
     prod        = module.network_prod.vpc_id
+    platform    = module.network_platform.vpc_id
     development = nonsensitive(data.aws_ssm_parameter.shared_development_vpc.value)
   }
 }

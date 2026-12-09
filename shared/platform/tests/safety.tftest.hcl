@@ -1,0 +1,51 @@
+mock_provider "aws" {
+  mock_data "aws_ssm_parameter" {
+    defaults = { value = "subnet-00000000000000003,subnet-00000000000000004" }
+  }
+  mock_data "aws_security_group" {
+    defaults = { id = "sg-0123456789abcdef0" }
+  }
+  mock_resource "aws_db_instance" {
+    defaults = { master_user_secret = [{ secret_arn = "arn:aws:secretsmanager:ap-south-1:916521377677:secret:rds!db-test" }] }
+  }
+}
+mock_provider "aws" {
+  alias = "us_east_1"
+}
+
+run "postgres_is_private_retained_and_reachable_only_from_named_groups" {
+  command = plan
+  assert {
+    condition     = aws_db_instance.platform.storage_encrypted && !aws_db_instance.platform.publicly_accessible && aws_db_instance.platform.manage_master_user_password && aws_db_instance.platform.deletion_protection && !aws_db_instance.platform.skip_final_snapshot && aws_db_instance.platform.backup_retention_period >= 14
+    error_message = "Platform Postgres must be private, encrypted, with managed master credentials and retention."
+  }
+  assert {
+    condition     = length(aws_security_group.database.ingress) == 1 && alltrue([for r in aws_security_group.database.ingress : length(coalesce(r.cidr_blocks, [])) == 0 && r.from_port == 5432])
+    error_message = "Database ingress is security groups only, never CIDR ."
+  }
+  assert {
+    condition     = aws_ssm_parameter.postgres["resource-id"].name == "/platform/postgres/resource-id" && aws_ssm_parameter.client["tesserix"].name == "/platform/postgres/clients/tesserix/security-group-id"
+    error_message = "Keep the same SSM contract as prod."
+  }
+}
+
+run "waf_starts_in_count_mode" {
+  command = plan
+  assert {
+    condition     = aws_wafv2_web_acl.cloudfront.scope == "CLOUDFRONT" && aws_db_instance.platform.instance_class == "db.t4g.micro"
+    error_message = "Edge ACL for CloudFront; smallest instance."
+  }
+  assert {
+    condition     = alltrue([for r in aws_wafv2_web_acl.cloudfront.rule : length(r.override_action) > 0 ? length(r.override_action[0].count) == 1 : length(r.action[0].count) == 1])
+    error_message = "With waf_block = false every rule only counts."
+  }
+}
+
+run "waf_block_mode_blocks" {
+  command = plan
+  variables { waf_block = true }
+  assert {
+    condition     = alltrue([for r in aws_wafv2_web_acl.cloudfront.rule : length(r.override_action) > 0 ? length(r.override_action[0].none) == 1 : length(r.action[0].block) == 1])
+    error_message = "With waf_block = true managed groups use their own actions and rate rules block."
+  }
+}
