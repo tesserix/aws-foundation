@@ -54,6 +54,7 @@ Each member account trusts GitHub jobs that run in a named environment:
 | prod | mark8ly | `production` |
 | development | mark8ly | `development` |
 | platform | tesserix-cms | `production` |
+| platform | tesserix-home | `dev`, `production` |
 
 In the workflow: `permissions: id-token: write`, `environment: <name>`, then
 `aws-actions/configure-aws-credentials` with `role-to-assume: arn:aws:iam::<id>:role/github-deploy`.
