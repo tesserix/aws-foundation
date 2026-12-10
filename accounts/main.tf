@@ -67,11 +67,13 @@ module "github_development" {
 }
 
 module "github_platform" {
-  source       = "../modules/github-deploy"
-  providers    = { aws = aws.platform }
-  github_org   = local.github_org
-  repos        = ["tesserix-cms"]
-  environments = ["production"]
+  source     = "../modules/github-deploy"
+  providers  = { aws = aws.platform }
+  github_org = local.github_org
+  repos      = ["tesserix-cms", "tesserix-home"]
+  # tesserix-home deploys its platform SST app (staff Cognito pool, console, platform-api)
+  # to stage dev, then production behind a required reviewer.
+  environments = ["production", "dev"]
 }
 
 output "deploy_role_arns" {
