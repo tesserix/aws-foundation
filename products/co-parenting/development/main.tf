@@ -250,7 +250,7 @@ resource "aws_lambda_function" "function" {
       APP_COGNITO_CLIENT_ID = aws_cognito_user_pool_client.app.id
       DOCS_SUBJECT_EMAILS   = jsonencode({ for actor, user in aws_cognito_user.pilot : user.sub => lower(local.users[actor]) })
       FILES_BUCKET          = aws_s3_bucket.files.id
-      COGNITO_DOMAIN        = "https://${aws_cognito_user_pool_domain.login.domain}.auth.ap-south-1.amazoncognito.com"
+      COGNITO_DOMAIN        = local.auth_url
       SUBJECT_ACTORS        = jsonencode({ for actor, user in aws_cognito_user.pilot : user.sub => actor })
     } : {})
   }
@@ -327,7 +327,7 @@ output "mobile_config" {
     EXPO_PUBLIC_API_URL           = "https://${local.domain}"
     EXPO_PUBLIC_COGNITO_ISSUER    = "https://cognito-idp.ap-south-1.amazonaws.com/${aws_cognito_user_pool.users.id}"
     EXPO_PUBLIC_COGNITO_CLIENT_ID = aws_cognito_user_pool_client.app.id
-    EXPO_PUBLIC_COGNITO_DOMAIN    = "https://${aws_cognito_user_pool_domain.login.domain}.auth.ap-south-1.amazoncognito.com"
+    EXPO_PUBLIC_COGNITO_DOMAIN    = local.auth_url
   }
 }
 

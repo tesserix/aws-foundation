@@ -1,3 +1,10 @@
+mock_provider "aws" {
+  alias = "auth_certificate"
+  mock_resource "aws_acm_certificate" {
+    defaults = { arn = "arn:aws:acm:us-east-1:737498657979:certificate/22222222-2222-2222-2222-222222222222", domain_validation_options = [{ domain_name = "auth.co-parenting-dev.tesserix.app", resource_record_name = "_validation.auth.co-parenting-dev.tesserix.app", resource_record_type = "CNAME", resource_record_value = "validation.acm-validations.aws" }] }
+  }
+  mock_resource "aws_acm_certificate_validation" { defaults = { certificate_arn = "arn:aws:acm:us-east-1:737498657979:certificate/22222222-2222-2222-2222-222222222222" } }
+}
 mock_provider "cloudflare" {}
 mock_provider "aws" {
   mock_resource "aws_sns_topic" { defaults = { arn = "arn:aws:sns:ap-south-1:737498657979:co-parenting-development-events.fifo" } }

@@ -1,3 +1,10 @@
+mock_provider "aws" {
+  alias = "auth_certificate"
+  mock_resource "aws_acm_certificate" {
+    defaults = { arn = "arn:aws:acm:us-east-1:737498657979:certificate/22222222-2222-2222-2222-222222222222", domain_validation_options = [{ domain_name = "auth.co-parenting-dev.tesserix.app", resource_record_name = "_validation.auth.co-parenting-dev.tesserix.app", resource_record_type = "CNAME", resource_record_value = "validation.acm-validations.aws" }] }
+  }
+  mock_resource "aws_acm_certificate_validation" { defaults = { certificate_arn = "arn:aws:acm:us-east-1:737498657979:certificate/22222222-2222-2222-2222-222222222222" } }
+}
 mock_provider "cloudflare" {}
 mock_provider "aws" {
   mock_resource "aws_sns_topic" { defaults = { arn = "arn:aws:sns:ap-south-1:737498657979:co-parenting-development-events.fifo" } }
@@ -107,7 +114,7 @@ run "google_only_clients_and_private_storage" {
   command = plan
   variables { google_enabled = true }
   assert {
-    condition     = aws_cognito_user_pool_client.client.supported_identity_providers == toset(["Google"]) && aws_cognito_user_pool_client.app.supported_identity_providers == toset(["Google"]) && aws_cognito_user_pool_client.app.explicit_auth_flows == toset(["ALLOW_REFRESH_TOKEN_AUTH"])
+    condition     = aws_cognito_user_pool_client.client.supported_identity_providers == toset(["Google"]) && aws_cognito_user_pool_client.app.supported_identity_providers == toset(["Google"]) && length(aws_cognito_user_pool_client.app.explicit_auth_flows) == 0 && aws_cognito_user_pool_client.app.refresh_token_rotation[0].feature == "ENABLED"
     error_message = "Both clients must use Google only, with no native password/SRP sign-in flows."
   }
   assert {
@@ -124,5 +131,14 @@ run "deployment_trust_uses_immutable_repository_subject" {
   assert {
     condition     = jsondecode(aws_iam_role.github.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:kushwaha-samyak@367607038/co-parenting@1491954692:environment:development"
     error_message = "Trust only this immutable repository identity in its development environment."
+  }
+}
+
+run "clean_auth_domain_switch_is_explicit" {
+  command = plan
+  variables { use_custom_auth_domain = true }
+  assert {
+    condition     = aws_cognito_user_pool_domain.auth.domain == "auth.co-parenting-dev.tesserix.app" && aws_cognito_user_pool_domain.login.domain == "co-parenting-dev-737498657979" && aws_lambda_function.function["api"].environment[0].variables.COGNITO_DOMAIN == "https://auth.co-parenting-dev.tesserix.app" && aws_route53_record.auth.name == "auth.co-parenting-dev.tesserix.app"
+    error_message = "Use the dedicated branded auth domain and preserve the prefix domain during cutover."
   }
 }
