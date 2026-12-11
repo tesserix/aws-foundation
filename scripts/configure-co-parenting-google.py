@@ -33,7 +33,7 @@ try:credential=json.loads(secret['SecretString'])['web']
 except Exception:raise SystemExit('Invalid Google credential envelope')
 callback='https://co-parenting-dev-737498657979.auth.ap-south-1.amazoncognito.com/oauth2/idpresponse'
 if credential.get('project_id')!='co-parenting-517401' or callback not in credential.get('redirect_uris',[]) or not credential.get('client_secret'):raise SystemExit('Google project or callback mismatch')
-payload={'UserPoolId':args.pool,'ProviderName':'Google','ProviderDetails':{'client_id':credential['client_id'],'client_secret':credential['client_secret'],'authorize_scopes':'openid email'},'AttributeMapping':{'email':'email','email_verified':'email_verified'}}
+payload={'UserPoolId':args.pool,'ProviderName':'Google','ProviderDetails':{'client_id':credential['client_id'],'client_secret':credential['client_secret'],'authorize_scopes':'openid email profile'},'AttributeMapping':{'email':'email','email_verified':'email_verified','name':'name','picture':'picture'}}
 existing=aws('cognito-idp','describe-identity-provider',{'UserPoolId':args.pool,'ProviderName':'Google'})
 operation='update-identity-provider' if existing else 'create-identity-provider'
 if not existing:payload['ProviderType']='Google'

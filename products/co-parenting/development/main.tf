@@ -492,7 +492,7 @@ resource "aws_cognito_user_pool_client" "app" {
   generate_secret                      = false
   allowed_oauth_flows_user_pool_client = true
   allowed_oauth_flows                  = ["code"]
-  allowed_oauth_scopes                 = ["openid", "email"]
+  allowed_oauth_scopes                 = ["openid", "email", "profile"]
   supported_identity_providers         = var.google_enabled ? ["Google"] : ["COGNITO"]
   callback_urls                        = ["commonground://auth"]
   logout_urls                          = ["commonground://auth"]
@@ -500,8 +500,12 @@ resource "aws_cognito_user_pool_client" "app" {
   enable_token_revocation              = true
   access_token_validity                = 5
   id_token_validity                    = 5
-  refresh_token_validity               = 1
-  explicit_auth_flows                  = ["ALLOW_REFRESH_TOKEN_AUTH"]
+  refresh_token_validity               = 3650
+  explicit_auth_flows                  = []
+  refresh_token_rotation {
+    feature                    = "ENABLED"
+    retry_grace_period_seconds = 60
+  }
   token_validity_units {
     access_token  = "minutes"
     id_token      = "minutes"
