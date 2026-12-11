@@ -1,0 +1,27 @@
+name: Development runtime IAM checks
+on:
+  pull_request:
+    paths: ['shared/development/runtime-control/**', '.github/workflows/development-runtime-control.yml']
+  push:
+    paths: ['shared/development/runtime-control/**', '.github/workflows/development-runtime-control.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: shared/development/runtime-control
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd
+        with:
+          terraform_version: 1.15.5
+          terraform_wrapper: false
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -input=false -lockfile=readonly
+      - run: terraform validate
+      - run: terraform test -filter=tests/safety.tftest.hcl
