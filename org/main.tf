@@ -80,6 +80,32 @@ resource "aws_organizations_policy" "region_restriction" {
   content     = file("${path.module}/policies/region-restriction.json")
 }
 
+# Lambda@Edge functions can only be created in us-east-1, so the region lock above exempts
+# lambda:* there. This keeps that exemption to edge functions: in us-east-1, Lambda may only touch
+# functions whose name contains "EdgeFn", the name SST gives a CloudFront-signing edge function
+# (`<app>-<stage>-<Site>EdgeFn-<suffix>`, versions included). A separate policy rather than a
+# statement in region-restriction.json, which is near the SCP size limit.
+resource "aws_organizations_policy" "edge_lambda_only" {
+  name        = "us-east-1-lambda-edge-only"
+  description = "In us-east-1, Lambda is allowed only for Lambda@Edge functions named *EdgeFn*"
+  type        = "SERVICE_CONTROL_POLICY"
+  content = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid         = "DenyNonEdgeLambdaInUsEast1"
+      Effect      = "Deny"
+      Action      = "lambda:*"
+      NotResource = ["arn:aws:lambda:us-east-1:*:function:*EdgeFn*"]
+      Condition   = { StringEquals = { "aws:RequestedRegion" = "us-east-1" } }
+    }]
+  })
+}
+
+resource "aws_organizations_policy_attachment" "edge_lambda_only" {
+  policy_id = aws_organizations_policy.edge_lambda_only.id
+  target_id = aws_organizations_organization.this.roots[0].id
+}
+
 # Member accounts we create have a root user; nobody should ever use it.
 resource "aws_organizations_policy" "deny_root" {
   name = "deny-root-user"
