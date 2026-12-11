@@ -357,3 +357,9 @@ resource "cloudflare_dns_record" "delegation" {
   proxied  = false
   lifecycle { prevent_destroy = true }
 }
+
+resource "aws_secretsmanager_secret" "google_oauth" {
+  name                    = "co-parenting/development/google-oauth"
+  recovery_window_in_days = 30
+  lifecycle { prevent_destroy = true }
+}
