@@ -63,8 +63,8 @@ run "private_pilot" {
     error_message = "No public API until database and delegated TLS are ready; no self-registration."
   }
   assert {
-    condition     = aws_lambda_function.function["api"].reserved_concurrent_executions == 2 && aws_lambda_function.function["migrate"].reserved_concurrent_executions == 1
-    error_message = "Keep the shared database connection budget bounded."
+    condition     = aws_lambda_function.function["api"].reserved_concurrent_executions == 4 && aws_lambda_function.function["migrate"].reserved_concurrent_executions == 1
+    error_message = "Allow parallel Swagger assets while keeping migration concurrency bounded."
   }
   assert {
     condition     = aws_lambda_function.function["api"].environment[0].variables.SUBJECT_ACTORS == jsonencode({ "samyak-subject" = "alex", "ranjeet-subject" = "jordan" })

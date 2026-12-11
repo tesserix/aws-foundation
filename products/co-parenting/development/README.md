@@ -13,9 +13,11 @@ The product security group has no ingress; egress permits HTTPS and PostgreSQL
 only to the shared RDS security group. This is workload isolation inside the
 shared VPC, not a separate VPC or a no-egress subnet.
 
-The API Lambda has concurrency 2 and at most two DB connections per instance;
-the migration Lambda has concurrency 1 and at most two connections. The six
-connection budget is published under
+The API Lambda has concurrency 4 so parallel Swagger assets do not exhaust its
+execution slots. Each instance permits at most two DB connections; the database
+app role additionally caps the aggregate at four connections. The migration
+Lambda has concurrency 1 and its role permits two connections. The six-connection
+database budget is published under
 `/platform/postgres/clients/co-parenting/connection-budget`. There is no new NAT
 or RDS instance. New spend includes the hosted zone, three stored credentials and private S3 storage,
 Lambda/API usage, Cognito active users, logs and shared data transfer. All
@@ -26,7 +28,9 @@ Cognito clients permit Google sign-in only. Any verified Google user can use the
 native app; application authorization creates a separate user/private workspace
 and checks active group membership. The pre-sign-up Lambda rejects native and
 unverified registration and links only the two pre-created developer accounts to
-their Google identities. Documentation is separately restricted to
+their Google identities. Terraform preserves Cognito’s runtime-managed `identities`
+attribute so configuration updates cannot remove an established Google link.
+Documentation is separately restricted to
 `samyak.rout@gmail.com` and `ranjeetSinghKushwaha07@gmail.com` by immutable subject
 and verified email. Documentation and mobile have distinct public PKCE clients.
 Access/ID tokens expire after five minutes; refresh tokens after one day.

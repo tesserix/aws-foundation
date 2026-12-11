@@ -143,7 +143,10 @@ resource "aws_cognito_user" "pilot" {
   attributes           = { email = each.value, email_verified = "true" }
   message_action       = "SUPPRESS"
   force_alias_creation = false
-  lifecycle { prevent_destroy = true }
+  lifecycle {
+    prevent_destroy = true
+    ignore_changes  = [attributes["identities"]]
+  }
 }
 resource "aws_cognito_user_pool_client" "client" {
   name                                 = local.name
@@ -197,7 +200,7 @@ resource "aws_acm_certificate_validation" "api" {
 }
 locals {
   functions = {
-    api     = { timeout = 28, memory = 512, secret = "app", concurrency = 2 }
+    api     = { timeout = 28, memory = 512, secret = "app", concurrency = 4 }
     migrate = { timeout = 120, memory = 256, secret = "migrator", concurrency = 1 }
   }
 }
