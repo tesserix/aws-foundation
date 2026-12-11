@@ -140,7 +140,7 @@ resource "aws_cognito_user" "pilot" {
   for_each             = local.users
   user_pool_id         = aws_cognito_user_pool.users.id
   username             = each.value
-  attributes           = { email = each.value, email_verified = "true" }
+  attributes           = { email = lower(each.value), email_verified = "true" }
   message_action       = "SUPPRESS"
   force_alias_creation = false
   lifecycle {
