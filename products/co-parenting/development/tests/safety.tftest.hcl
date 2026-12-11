@@ -1,0 +1,85 @@
+mock_provider "cloudflare" {}
+mock_provider "aws" {
+  mock_resource "aws_route53_zone" { defaults = { name_servers = ["ns-1.example.net", "ns-2.example.net", "ns-3.example.net", "ns-4.example.net"] } }
+
+  mock_resource "aws_iam_role" { defaults = { arn = "arn:aws:iam::737498657979:role/co-parenting-development-test" } }
+  mock_resource "aws_lambda_function" { defaults = { arn = "arn:aws:lambda:ap-south-1:737498657979:function:co-parenting-development-test" } }
+  mock_resource "aws_secretsmanager_secret" { defaults = { arn = "arn:aws:secretsmanager:ap-south-1:737498657979:secret:co-parenting/development/test-Abc123" } }
+  mock_resource "aws_cloudwatch_log_group" { defaults = { arn = "arn:aws:logs:ap-south-1:737498657979:log-group:/aws/lambda/co-parenting-development-test" } }
+
+  mock_resource "aws_acm_certificate" {
+    defaults = { domain_validation_options = [{ domain_name = "co-parenting-dev.tesserix.app", resource_record_name = "_validation.co-parenting-dev.tesserix.app", resource_record_type = "CNAME", resource_record_value = "validation.acm-validations.aws" }] }
+  }
+}
+override_data {
+  target = data.aws_caller_identity.current
+  values = { account_id = "737498657979" }
+}
+override_data {
+  target = data.aws_ssm_parameter.postgres["instance-id"]
+  values = { value = "development-shared-postgres" }
+}
+override_data {
+  target = data.aws_ssm_parameter.postgres["resource-id"]
+  values = { value = "db-3JVMXNZ43HN2PRVLUOVJWQSAQU" }
+}
+override_data {
+  target = data.aws_ssm_parameter.postgres["security-group-id"]
+  values = { value = "sg-037df605d505c5856" }
+}
+override_data {
+  target = data.aws_db_instance.shared
+  values = { resource_id = "db-3JVMXNZ43HN2PRVLUOVJWQSAQU", engine = "postgres", publicly_accessible = false, storage_encrypted = true }
+}
+override_resource {
+  target = aws_cognito_user.pilot["alex"]
+  values = { sub = "samyak-subject" }
+}
+override_resource {
+  target = aws_cognito_user.pilot["jordan"]
+  values = { sub = "ranjeet-subject" }
+}
+variables { artifact_directory = "tests/fixtures" }
+run "private_pilot" {
+  command = apply
+  assert {
+    condition     = length(cloudflare_dns_record.delegation) == 4 && alltrue([for record in cloudflare_dns_record.delegation : record.zone_id == "5db381ab8d920d8f48f40b1b950beb79" && record.name == "co-parenting-dev.tesserix.app" && record.type == "NS" && !record.proxied && contains(aws_route53_zone.development.name_servers, record.content)])
+    error_message = "Delegate only the exact development hostname to its own Route53 zone."
+  }
+  assert {
+    condition     = length(aws_subnet.private) == 2 && alltrue([for s in aws_subnet.private : s.vpc_id == "vpc-0bdd0f13b1cb22fdd" && !s.map_public_ip_on_launch && contains(["10.40.20.0/24", "10.40.21.0/24"], s.cidr_block)])
+    error_message = "Use dedicated private product subnets in the existing shared VPC."
+  }
+  assert {
+    condition     = length(aws_apigatewayv2_api.api) == 0 && length(aws_cognito_user.pilot) == 2 && aws_cognito_user_pool.users.admin_create_user_config[0].allow_admin_create_user_only
+    error_message = "No public API until database and delegated TLS are ready; no self-registration."
+  }
+  assert {
+    condition     = aws_lambda_function.function["api"].reserved_concurrent_executions == 2 && aws_lambda_function.function["migrate"].reserved_concurrent_executions == 1
+    error_message = "Keep the shared database connection budget bounded."
+  }
+  assert {
+    condition     = aws_lambda_function.function["api"].environment[0].variables.SUBJECT_ACTORS == jsonencode({ "samyak-subject" = "alex", "ranjeet-subject" = "jordan" })
+    error_message = "Bind only the exact provisioned Cognito subjects."
+  }
+  assert {
+    condition     = alltrue([for f in aws_lambda_function.function : f.tags["product"] == "co-parenting" && f.tags["environment"] == "development" && f.tags["cost-center"] == "co-parenting"])
+    error_message = "All billed runtime resources need product/environment/cost tags."
+  }
+}
+run "wrong_account_rejected" {
+  command = plan
+  override_data {
+    target = data.aws_caller_identity.current
+    values = { account_id = "911999999999" }
+  }
+  expect_failures = [data.aws_caller_identity.current]
+}
+run "public_rds_rejected" {
+  command = plan
+  override_data {
+    target = data.aws_db_instance.shared
+    values = { resource_id = "db-3JVMXNZ43HN2PRVLUOVJWQSAQU", engine = "postgres", publicly_accessible = true, storage_encrypted = true }
+  }
+  expect_failures = [data.aws_db_instance.shared]
+}
