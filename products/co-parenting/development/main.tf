@@ -118,7 +118,8 @@ resource "aws_cognito_user_pool" "users" {
   username_attributes = ["email"]
   username_configuration { case_sensitive = false }
   auto_verified_attributes = ["email"]
-  admin_create_user_config { allow_admin_create_user_only = true }
+  admin_create_user_config { allow_admin_create_user_only = false }
+  lambda_config { pre_sign_up = aws_lambda_function.signup.arn }
   password_policy {
     minimum_length                   = 14
     require_lowercase                = true
@@ -151,20 +152,21 @@ resource "aws_cognito_user_pool_client" "client" {
   allowed_oauth_flows_user_pool_client = true
   allowed_oauth_flows                  = ["code"]
   allowed_oauth_scopes                 = ["openid", "email"]
-  supported_identity_providers         = ["COGNITO"]
-  callback_urls                        = ["https://${local.domain}/callback", "commonground://auth"]
-  logout_urls                          = ["https://${local.domain}/login", "commonground://auth"]
+  supported_identity_providers         = var.google_enabled ? ["Google"] : ["COGNITO"]
+  callback_urls                        = ["https://${local.domain}/callback"]
+  logout_urls                          = ["https://${local.domain}/login"]
   prevent_user_existence_errors        = "ENABLED"
   enable_token_revocation              = true
   access_token_validity                = 5
   id_token_validity                    = 5
   refresh_token_validity               = 1
-  explicit_auth_flows                  = ["ALLOW_USER_SRP_AUTH", "ALLOW_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"]
+  explicit_auth_flows                  = ["ALLOW_REFRESH_TOKEN_AUTH"]
   token_validity_units {
     access_token  = "minutes"
     id_token      = "minutes"
     refresh_token = "days"
   }
+  depends_on = [terraform_data.google_provider]
 }
 resource "aws_cognito_user_pool_domain" "login" {
   domain       = "co-parenting-dev-737498657979"
@@ -239,11 +241,14 @@ resource "aws_lambda_function" "function" {
   }
   environment {
     variables = merge({ DATABASE_SECRET_ARN = aws_secretsmanager_secret.database[each.value.secret].arn }, each.key == "api" ? {
-      BASE_URL          = "https://${local.domain}"
-      COGNITO_ISSUER    = "https://cognito-idp.ap-south-1.amazonaws.com/${aws_cognito_user_pool.users.id}"
-      COGNITO_CLIENT_ID = aws_cognito_user_pool_client.client.id
-      COGNITO_DOMAIN    = "https://${aws_cognito_user_pool_domain.login.domain}.auth.ap-south-1.amazoncognito.com"
-      SUBJECT_ACTORS    = jsonencode({ for actor, user in aws_cognito_user.pilot : user.sub => actor })
+      BASE_URL              = "https://${local.domain}"
+      COGNITO_ISSUER        = "https://cognito-idp.ap-south-1.amazonaws.com/${aws_cognito_user_pool.users.id}"
+      COGNITO_CLIENT_ID     = aws_cognito_user_pool_client.client.id
+      APP_COGNITO_CLIENT_ID = aws_cognito_user_pool_client.app.id
+      DOCS_SUBJECT_EMAILS   = jsonencode({ for actor, user in aws_cognito_user.pilot : user.sub => lower(local.users[actor]) })
+      FILES_BUCKET          = aws_s3_bucket.files.id
+      COGNITO_DOMAIN        = "https://${aws_cognito_user_pool_domain.login.domain}.auth.ap-south-1.amazoncognito.com"
+      SUBJECT_ACTORS        = jsonencode({ for actor, user in aws_cognito_user.pilot : user.sub => actor })
     } : {})
   }
   depends_on = [aws_iam_role_policy.lambda, aws_cloudwatch_log_group.lambda]
@@ -318,7 +323,7 @@ output "mobile_config" {
   value = {
     EXPO_PUBLIC_API_URL           = "https://${local.domain}"
     EXPO_PUBLIC_COGNITO_ISSUER    = "https://cognito-idp.ap-south-1.amazonaws.com/${aws_cognito_user_pool.users.id}"
-    EXPO_PUBLIC_COGNITO_CLIENT_ID = aws_cognito_user_pool_client.client.id
+    EXPO_PUBLIC_COGNITO_CLIENT_ID = aws_cognito_user_pool_client.app.id
     EXPO_PUBLIC_COGNITO_DOMAIN    = "https://${aws_cognito_user_pool_domain.login.domain}.auth.ap-south-1.amazoncognito.com"
   }
 }
@@ -334,7 +339,7 @@ resource "aws_iam_role" "github" {
 resource "aws_iam_role_policy" "github" {
   role = aws_iam_role.github.id
   policy = jsonencode({ Version = "2012-10-17", Statement = [
-    { Effect = "Allow", Action = ["lambda:UpdateFunctionCode", "lambda:GetFunction", "lambda:GetFunctionConfiguration"], Resource = [for f in aws_lambda_function.function : f.arn] },
+    { Effect = "Allow", Action = ["lambda:UpdateFunctionCode", "lambda:GetFunction", "lambda:GetFunctionConfiguration"], Resource = concat([for f in aws_lambda_function.function : f.arn], [aws_lambda_function.signup.arn]) },
     { Effect = "Allow", Action = ["lambda:InvokeFunction"], Resource = aws_lambda_function.function["migrate"].arn }
   ] })
 }
@@ -362,4 +367,142 @@ resource "aws_secretsmanager_secret" "google_oauth" {
   name                    = "co-parenting/development/google-oauth"
   recovery_window_in_days = 30
   lifecycle { prevent_destroy = true }
+}
+
+variable "google_enabled" {
+  type    = bool
+  default = true
+}
+variable "google_credential_version" {
+  type    = string
+  default = "5ab2a646-153c-498b-aead-fd28f7b68746"
+}
+resource "aws_s3_bucket" "files" {
+  bucket        = "co-parenting-development-files-737498657979"
+  force_destroy = false
+  lifecycle { prevent_destroy = true }
+}
+resource "aws_s3_bucket_public_access_block" "files" {
+  bucket                  = aws_s3_bucket.files.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+resource "aws_s3_bucket_ownership_controls" "files" {
+  bucket = aws_s3_bucket.files.id
+  rule { object_ownership = "BucketOwnerEnforced" }
+}
+resource "aws_s3_bucket_versioning" "files" {
+  bucket = aws_s3_bucket.files.id
+  versioning_configuration { status = "Enabled" }
+}
+resource "aws_s3_bucket_server_side_encryption_configuration" "files" {
+  bucket = aws_s3_bucket.files.id
+  rule {
+    apply_server_side_encryption_by_default { sse_algorithm = "AES256" }
+  }
+}
+resource "aws_s3_bucket_policy" "files" {
+  bucket = aws_s3_bucket.files.id
+  policy = jsonencode({ Version = "2012-10-17", Statement = [
+    { Sid = "RequireTLS", Effect = "Deny", Principal = "*", Action = "s3:*", Resource = [aws_s3_bucket.files.arn, "${aws_s3_bucket.files.arn}/*"], Condition = { Bool = { "aws:SecureTransport" = "false" } } },
+    { Sid = "RequireEncryption", Effect = "Deny", Principal = "*", Action = "s3:PutObject", Resource = "${aws_s3_bucket.files.arn}/*", Condition = { StringNotEquals = { "s3:x-amz-server-side-encryption" = "AES256" } } }
+  ] })
+}
+resource "aws_s3_bucket_cors_configuration" "files" {
+  bucket = aws_s3_bucket.files.id
+  cors_rule {
+    allowed_methods = ["GET", "PUT", "HEAD"]
+    allowed_origins = ["https://${local.domain}"]
+    allowed_headers = ["*"]
+    expose_headers  = ["ETag", "x-amz-checksum-sha256"]
+    max_age_seconds = 300
+  }
+}
+resource "aws_iam_role_policy" "api_files" {
+  role   = aws_iam_role.lambda["api"].id
+  policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject"], Resource = "${aws_s3_bucket.files.arn}/groups/*/files/*" }] })
+}
+resource "aws_vpc_endpoint_route_table_association" "s3" {
+  vpc_endpoint_id = "vpce-0e182118951d570a6"
+  route_table_id  = aws_route_table.private.id
+}
+resource "aws_iam_role" "signup" {
+  name               = "${local.name}-google-signup"
+  assume_role_policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Principal = { Service = "lambda.amazonaws.com" }, Action = "sts:AssumeRole" }] })
+}
+resource "aws_cloudwatch_log_group" "signup" {
+  name              = "/aws/lambda/${local.name}-google-signup"
+  retention_in_days = 14
+}
+resource "aws_iam_role_policy" "signup_runtime" {
+  role = aws_iam_role.signup.id
+  policy = jsonencode({ Version = "2012-10-17", Statement = [
+    { Effect = "Allow", Action = ["logs:CreateLogStream", "logs:PutLogEvents"], Resource = "${aws_cloudwatch_log_group.signup.arn}:*" },
+    { Effect = "Allow", Action = ["ec2:CreateNetworkInterface", "ec2:DescribeNetworkInterfaces", "ec2:DescribeSubnets", "ec2:DeleteNetworkInterface", "ec2:AssignPrivateIpAddresses", "ec2:UnassignPrivateIpAddresses"], Resource = "*" }
+  ] })
+}
+resource "aws_lambda_function" "signup" {
+  function_name                  = "${local.name}-google-signup"
+  role                           = aws_iam_role.signup.arn
+  runtime                        = "provided.al2023"
+  architectures                  = ["arm64"]
+  handler                        = "bootstrap"
+  filename                       = "${var.artifact_directory}/signup.zip"
+  source_code_hash               = filebase64sha256("${var.artifact_directory}/signup.zip")
+  timeout                        = 5
+  memory_size                    = 256
+  reserved_concurrent_executions = 2
+  publish                        = true
+  lifecycle { ignore_changes = [filename, source_code_hash] }
+  vpc_config {
+    subnet_ids         = [for subnet in aws_subnet.private : subnet.id]
+    security_group_ids = [aws_security_group.runtime.id]
+  }
+  environment { variables = { LINK_EMAILS = jsonencode({ for email in values(local.users) : lower(email) => true }) } }
+  depends_on = [aws_iam_role_policy.signup_runtime, aws_cloudwatch_log_group.signup]
+}
+resource "aws_iam_role_policy" "signup_link" {
+  role   = aws_iam_role.signup.id
+  policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = ["cognito-idp:AdminGetUser", "cognito-idp:AdminLinkProviderForUser"], Resource = aws_cognito_user_pool.users.arn }] })
+}
+resource "aws_lambda_permission" "signup" {
+  statement_id   = "CognitoGoogleSignup"
+  action         = "lambda:InvokeFunction"
+  function_name  = aws_lambda_function.signup.function_name
+  principal      = "cognito-idp.amazonaws.com"
+  source_account = "737498657979"
+  source_arn     = aws_cognito_user_pool.users.arn
+}
+resource "terraform_data" "google_provider" {
+  count            = var.google_enabled ? 1 : 0
+  triggers_replace = [filesha256("${path.module}/../../../scripts/configure-co-parenting-google.py"), var.google_credential_version]
+  provisioner "local-exec" {
+    command = "python3 ${path.module}/../../../scripts/configure-co-parenting-google.py --pool ${aws_cognito_user_pool.users.id} --secret ${aws_secretsmanager_secret.google_oauth.arn} --version ${var.google_credential_version}"
+  }
+  depends_on = [aws_iam_role_policy.signup_link, aws_lambda_permission.signup]
+}
+resource "aws_cognito_user_pool_client" "app" {
+  name                                 = "${local.name}-mobile"
+  user_pool_id                         = aws_cognito_user_pool.users.id
+  generate_secret                      = false
+  allowed_oauth_flows_user_pool_client = true
+  allowed_oauth_flows                  = ["code"]
+  allowed_oauth_scopes                 = ["openid", "email"]
+  supported_identity_providers         = var.google_enabled ? ["Google"] : ["COGNITO"]
+  callback_urls                        = ["commonground://auth"]
+  logout_urls                          = ["commonground://auth"]
+  prevent_user_existence_errors        = "ENABLED"
+  enable_token_revocation              = true
+  access_token_validity                = 5
+  id_token_validity                    = 5
+  refresh_token_validity               = 1
+  explicit_auth_flows                  = ["ALLOW_REFRESH_TOKEN_AUTH"]
+  token_validity_units {
+    access_token  = "minutes"
+    id_token      = "minutes"
+    refresh_token = "days"
+  }
+  depends_on = [terraform_data.google_provider]
 }

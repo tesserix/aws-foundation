@@ -17,19 +17,37 @@ The API Lambda has concurrency 2 and at most two DB connections per instance;
 the migration Lambda has concurrency 1 and at most two connections. The six
 connection budget is published under
 `/platform/postgres/clients/co-parenting/connection-budget`. There is no new NAT
-or RDS instance. New spend includes the hosted zone, two stored credentials,
+or RDS instance. New spend includes the hosted zone, three stored credentials and private S3 storage,
 Lambda/API usage, Cognito active users, logs and shared data transfer. All
 supported resources receive product, environment, owner, managed-by and cost-center
 tags. Shared RDS/NAT costs remain shared rather than being retagged to this app.
 
-Cognito disables self-registration. Only `samyak.rout@gmail.com` (synthetic Alex)
-and `ranjeetSinghKushwaha07@gmail.com` (synthetic Jordan) are created. Runtime
-access binds their immutable Cognito subjects; adding another pool user does not
-grant API access. Invitations are suppressed. New accounts must complete their
-own password recovery after initial account provisioning; no password is checked
-into source or sent by deployment. Access and ID tokens expire after five
-minutes; refresh tokens expire after one day and can be revoked. JWT revocation
-is bounded by that five-minute access-token lifetime.
+Cognito clients permit Google sign-in only. Any verified Google user can use the
+native app; application authorization creates a separate user/private workspace
+and checks active group membership. The pre-sign-up Lambda rejects native and
+unverified registration and links only the two pre-created developer accounts to
+their Google identities. Documentation is separately restricted to
+`samyak.rout@gmail.com` and `ranjeetSinghKushwaha07@gmail.com` by immutable subject
+and verified email. Documentation and mobile have distinct public PKCE clients.
+Access/ID tokens expire after five minutes; refresh tokens after one day.
+
+Google's dedicated project is `co-parenting-517401`. The downloaded OAuth web
+credential is ingested directly into `co-parenting/development/google-oauth` in
+AWS Secrets Manager, without displaying it. The pinned secret version is consumed
+by `scripts/configure-co-parenting-google.py` through a Terraform installation
+bridge. The native AWS provider lacks a write-only provider-details field; this
+bridge avoids putting Google's client secret in Terraform state, logs or inputs.
+The bridge is idempotent, validates the dev account/project/callback and never
+resets an initialized user. New destination stubs are confirmed with discarded
+random credentials; both clients disable native password authentication.
+
+The private, versioned S3 bucket is `co-parenting-development-files-737498657979`.
+It blocks public access, enforces TLS/AES256 and permits the API role only Get/Put
+under `groups/*/files/*`. The app checks membership and metadata, issues short
+write/read leases, and verifies the real object before publishing its ready state.
+Migration/signup roles do not have file or Google-secret read access. The product
+route table uses the existing S3 gateway endpoint. Signup Lambda uses the same
+dedicated private subnets; it has no database credentials.
 
 `co-parenting-dev.tesserix.app` has a dedicated Route53 zone and four DNS-only
 NS records in the existing Cloudflare `tesserix.app` zone. Existing parent/apex
@@ -40,7 +58,7 @@ this is an installation gate, not auth.
 
 Run `python3 scripts/co-parenting-terraform.py init` from the foundation repo.
 The operator wrapper verifies the dev identity and reads the **existing** DNS
-operator token from its existing GCP secret store into the provider environment.
+operator token from its existing administrative DNS secret store (the retained `prod-cloudflare-api-token` name in GCP; usage here is limited to the dev delegation) into the provider environment.
 This is deployment access only: no GCP integration or new GCP runtime secret is
 created, and no token appears in source, arguments, logs or Terraform inputs.
 For CI validation, both providers are mocked; no cloud credential is needed.
@@ -56,12 +74,21 @@ The schema job is forward-only, checksummed, locked and transactional.
 Terraform owns function configuration. After creation, code hashes and local
 filenames are explicitly ignored because the application's tested deployment
 workflow owns code releases, checks deployed hashes and runs migrations before
-updating API code. Its OIDC role can update only the two product functions and
+updating API code. Its OIDC role can update only the API, migration and signup functions and
 invoke only the migration function; it cannot read credentials or mutate IAM.
 Restrict the application's `development` GitHub environment to `main`.
 
 Checks: `terraform fmt -check -recursive`, `terraform validate`, and
 `terraform test` (mocked account, RDS, private-subnet, identity and delegation
 controls). Local/live acceptance is recorded in the application repository.
-No production, destructive operation, credential rotation or automatic rollback
+No AWS production, destructive operation, existing credential rotation or automatic rollback
 is part of this stack.
+
+For first installation, explicitly use `-var google_enabled=false`, ingest the
+Google JSON into the managed secret, pin its version in source, then apply the
+normal enabled configuration. Google OAuth brand/client/audience creation was
+approved and performed through the Google Console because no general Google
+OAuth-client creation API is available through this stack. The public `/about`
+and `/privacy` pages are the Google consent references; docs and API data remain
+protected. Removing an app group member revokes new API/file-ticket access;
+already issued reads expire within one minute and writes within five minutes.

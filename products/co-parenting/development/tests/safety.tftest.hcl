@@ -1,5 +1,7 @@
 mock_provider "cloudflare" {}
 mock_provider "aws" {
+  mock_resource "aws_cognito_user_pool" { defaults = { arn = "arn:aws:cognito-idp:ap-south-1:737498657979:userpool/ap-south-1_test" } }
+  mock_resource "aws_s3_bucket" { defaults = { arn = "arn:aws:s3:::co-parenting-development-files-737498657979" } }
   mock_resource "aws_acm_certificate_validation" { defaults = { certificate_arn = "arn:aws:acm:ap-south-1:737498657979:certificate/11111111-1111-1111-1111-111111111111" } }
 
   mock_resource "aws_route53_zone" { defaults = { name_servers = ["ns-1.example.net", "ns-2.example.net", "ns-3.example.net", "ns-4.example.net"] } }
@@ -44,6 +46,7 @@ override_resource {
 variables {
   artifact_directory = "tests/fixtures"
   enable_api         = false
+  google_enabled     = false
 }
 run "private_pilot" {
   command = apply
@@ -56,7 +59,7 @@ run "private_pilot" {
     error_message = "Use dedicated private product subnets in the existing shared VPC."
   }
   assert {
-    condition     = length(aws_apigatewayv2_api.api) == 0 && length(aws_cognito_user.pilot) == 2 && aws_cognito_user_pool.users.admin_create_user_config[0].allow_admin_create_user_only
+    condition     = length(aws_apigatewayv2_api.api) == 0 && length(aws_cognito_user.pilot) == 2 && aws_cognito_user_pool.users.lambda_config[0].pre_sign_up == aws_lambda_function.signup.arn
     error_message = "No public API until database and delegated TLS are ready; no self-registration."
   }
   assert {
@@ -94,5 +97,21 @@ run "hosted_entry_has_no_execute_api_bypass" {
   assert {
     condition     = aws_apigatewayv2_api.api[0].disable_execute_api_endpoint && aws_apigatewayv2_domain_name.api[0].domain_name == "co-parenting-dev.tesserix.app" && aws_apigatewayv2_domain_name.api[0].domain_name_configuration[0].security_policy == "TLS_1_2"
     error_message = "Expose only the requested TLS hostname; disable the alternate execute-api endpoint."
+  }
+}
+run "google_only_clients_and_private_storage" {
+  command = plan
+  variables { google_enabled = true }
+  assert {
+    condition     = aws_cognito_user_pool_client.client.supported_identity_providers == toset(["Google"]) && aws_cognito_user_pool_client.app.supported_identity_providers == toset(["Google"]) && aws_cognito_user_pool_client.app.explicit_auth_flows == toset(["ALLOW_REFRESH_TOKEN_AUTH"])
+    error_message = "Both clients must use Google only, with no native password/SRP sign-in flows."
+  }
+  assert {
+    condition     = aws_cognito_user_pool_client.client.callback_urls == toset(["https://co-parenting-dev.tesserix.app/callback"]) && aws_cognito_user_pool_client.app.callback_urls == toset(["commonground://auth"])
+    error_message = "Keep documentation and native-app OAuth callbacks separate."
+  }
+  assert {
+    condition     = aws_s3_bucket_public_access_block.files.block_public_acls && aws_s3_bucket_public_access_block.files.block_public_policy && aws_s3_bucket_public_access_block.files.ignore_public_acls && aws_s3_bucket_public_access_block.files.restrict_public_buckets && aws_s3_bucket.files.force_destroy == false
+    error_message = "Files must remain private and protected from product-stack deletion."
   }
 }
