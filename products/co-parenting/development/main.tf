@@ -342,7 +342,7 @@ resource "aws_iam_role" "github" {
 resource "aws_iam_role_policy" "github" {
   role = aws_iam_role.github.id
   policy = jsonencode({ Version = "2012-10-17", Statement = [
-    { Effect = "Allow", Action = ["lambda:UpdateFunctionCode", "lambda:GetFunction", "lambda:GetFunctionConfiguration"], Resource = concat([for f in aws_lambda_function.function : f.arn], [aws_lambda_function.signup.arn]) },
+    { Effect = "Allow", Action = ["lambda:UpdateFunctionCode", "lambda:GetFunction", "lambda:GetFunctionConfiguration"], Resource = concat([for f in aws_lambda_function.function : f.arn], [aws_lambda_function.signup.arn, aws_lambda_function.delivery.arn, aws_lambda_function.workflow_start.arn]) },
     { Effect = "Allow", Action = ["lambda:InvokeFunction"], Resource = aws_lambda_function.function["migrate"].arn }
   ] })
 }
@@ -351,7 +351,7 @@ output "user_pool_id" { value = aws_cognito_user_pool.users.id }
 resource "aws_ssm_parameter" "connection_budget" {
   name  = "/platform/postgres/clients/co-parenting/connection-budget"
   type  = "String"
-  value = "6"
+  value = "8"
 }
 
 provider "cloudflare" {}

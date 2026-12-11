@@ -1,5 +1,9 @@
 mock_provider "cloudflare" {}
 mock_provider "aws" {
+  mock_resource "aws_sns_topic" { defaults = { arn = "arn:aws:sns:ap-south-1:737498657979:co-parenting-development-events.fifo" } }
+  mock_resource "aws_sqs_queue" { defaults = { arn = "arn:aws:sqs:ap-south-1:737498657979:co-parenting-development-events.fifo" } }
+  mock_resource "aws_cloudwatch_event_rule" { defaults = { arn = "arn:aws:events:ap-south-1:737498657979:rule/co-parenting-development-events" } }
+
   mock_resource "aws_cognito_user_pool" { defaults = { arn = "arn:aws:cognito-idp:ap-south-1:737498657979:userpool/ap-south-1_test" } }
   mock_resource "aws_s3_bucket" { defaults = { arn = "arn:aws:s3:::co-parenting-development-files-737498657979" } }
   mock_resource "aws_acm_certificate_validation" { defaults = { certificate_arn = "arn:aws:acm:ap-south-1:737498657979:certificate/11111111-1111-1111-1111-111111111111" } }
