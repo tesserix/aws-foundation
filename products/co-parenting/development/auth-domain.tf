@@ -10,7 +10,7 @@ provider "aws" {
 }
 variable "use_custom_auth_domain" {
   type    = bool
-  default = false
+  default = true
 }
 locals {
   auth_domain = "auth.${local.domain}"
