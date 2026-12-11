@@ -71,6 +71,7 @@
         "invoicing:*",
         "iq:*",
         "kms:*",
+        "lambda:*",
         "license-manager:ListReceivedLicenses",
         "lightsail:AttachCertificateToDistribution",
         "lightsail:CheckSubdomainAvailability",
