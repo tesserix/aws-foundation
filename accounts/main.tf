@@ -51,7 +51,7 @@ module "github_prod" {
   source       = "../modules/github-deploy"
   providers    = { aws = aws.prod }
   github_org   = local.github_org
-  repos        = ["mark8ly"]
+  repos        = ["mark8ly", "yes-hospital"]
   environments = ["production"]
 }
 
