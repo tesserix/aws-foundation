@@ -3,6 +3,9 @@
 import argparse
 import json
 import subprocess
+import tempfile
+from pathlib import Path
+import os
 
 parser=argparse.ArgumentParser()
 parser.add_argument('--pool',required=True)
@@ -11,8 +14,13 @@ parser.add_argument('--version',required=True)
 args=parser.parse_args()
 def aws(service,operation,payload=None):
     command=['aws',service,operation,'--region','ap-south-1','--output','json']
-    if payload is not None:command+=['--cli-input-json','file:///dev/stdin']
-    result=subprocess.run(command,input=json.dumps(payload).encode() if payload is not None else None,capture_output=True)
+    with tempfile.TemporaryDirectory(prefix='co-parenting-aws-request-') as directory:
+        if payload is not None:
+            request=Path(directory)/'request.json'
+            request.write_text(json.dumps(payload))
+            os.chmod(request,0o600)
+            command+=['--cli-input-json','file://'+str(request)]
+        result=subprocess.run(command,capture_output=True)
     if result.returncode:return None
     return json.loads(result.stdout or '{}')
 identity=aws('sts','get-caller-identity')
