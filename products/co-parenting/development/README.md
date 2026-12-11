@@ -96,3 +96,7 @@ OAuth-client creation API is available through this stack. The public `/about`
 and `/privacy` pages are the Google consent references; docs and API data remain
 protected. Removing an app group member revokes new API/file-ticket access;
 already issued reads expire within one minute and writes within five minutes.
+
+GitHub deployment trust uses the verified immutable owner/repository IDs
+`367607038` / `1491954692` and the exact `development` environment. Mutable-name
+subjects are not accepted. No static AWS access keys are used.

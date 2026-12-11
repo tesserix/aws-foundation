@@ -115,3 +115,10 @@ run "google_only_clients_and_private_storage" {
     error_message = "Files must remain private and protected from product-stack deletion."
   }
 }
+run "deployment_trust_uses_immutable_repository_subject" {
+  command = plan
+  assert {
+    condition     = jsondecode(aws_iam_role.github.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:kushwaha-samyak@367607038/co-parenting@1491954692:environment:development"
+    error_message = "Trust only this immutable repository identity in its development environment."
+  }
+}
