@@ -6,7 +6,7 @@
 
 locals {
   prefix   = "/platform/postgres"
-  products = toset(["tesserix"])
+  products = toset(["tesserix", "cms"]) # cms: tesserix-cms (Payload) on its own database
 }
 
 data "aws_ssm_parameter" "vpc_id" {
@@ -114,7 +114,7 @@ locals {
     resource-id       = aws_db_instance.platform.resource_id
     security-group-id = aws_security_group.database.id
     admin-secret-arn  = aws_db_instance.platform.master_user_secret[0].secret_arn
-    connection-budget = jsonencode({ tesserix = 20 }) # db.t4g.micro allows ~80; raise after measuring
+    connection-budget = jsonencode({ tesserix = 20, cms = 10 }) # db.t4g.micro allows ~80; raise after measuring
   }
 }
 
