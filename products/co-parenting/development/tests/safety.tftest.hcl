@@ -1,5 +1,7 @@
 mock_provider "cloudflare" {}
 mock_provider "aws" {
+  mock_resource "aws_acm_certificate_validation" { defaults = { certificate_arn = "arn:aws:acm:ap-south-1:737498657979:certificate/11111111-1111-1111-1111-111111111111" } }
+
   mock_resource "aws_route53_zone" { defaults = { name_servers = ["ns-1.example.net", "ns-2.example.net", "ns-3.example.net", "ns-4.example.net"] } }
 
   mock_resource "aws_iam_role" { defaults = { arn = "arn:aws:iam::737498657979:role/co-parenting-development-test" } }
@@ -8,7 +10,7 @@ mock_provider "aws" {
   mock_resource "aws_cloudwatch_log_group" { defaults = { arn = "arn:aws:logs:ap-south-1:737498657979:log-group:/aws/lambda/co-parenting-development-test" } }
 
   mock_resource "aws_acm_certificate" {
-    defaults = { domain_validation_options = [{ domain_name = "co-parenting-dev.tesserix.app", resource_record_name = "_validation.co-parenting-dev.tesserix.app", resource_record_type = "CNAME", resource_record_value = "validation.acm-validations.aws" }] }
+    defaults = { arn = "arn:aws:acm:ap-south-1:737498657979:certificate/11111111-1111-1111-1111-111111111111", domain_validation_options = [{ domain_name = "co-parenting-dev.tesserix.app", resource_record_name = "_validation.co-parenting-dev.tesserix.app", resource_record_type = "CNAME", resource_record_value = "validation.acm-validations.aws" }] }
   }
 }
 override_data {
@@ -39,7 +41,10 @@ override_resource {
   target = aws_cognito_user.pilot["jordan"]
   values = { sub = "ranjeet-subject" }
 }
-variables { artifact_directory = "tests/fixtures" }
+variables {
+  artifact_directory = "tests/fixtures"
+  enable_api         = false
+}
 run "private_pilot" {
   command = apply
   assert {
@@ -82,4 +87,12 @@ run "public_rds_rejected" {
     values = { resource_id = "db-3JVMXNZ43HN2PRVLUOVJWQSAQU", engine = "postgres", publicly_accessible = true, storage_encrypted = true }
   }
   expect_failures = [data.aws_db_instance.shared]
+}
+run "hosted_entry_has_no_execute_api_bypass" {
+  command = plan
+  variables { enable_api = true }
+  assert {
+    condition     = aws_apigatewayv2_api.api[0].disable_execute_api_endpoint && aws_apigatewayv2_domain_name.api[0].domain_name == "co-parenting-dev.tesserix.app" && aws_apigatewayv2_domain_name.api[0].domain_name_configuration[0].security_policy == "TLS_1_2"
+    error_message = "Expose only the requested TLS hostname; disable the alternate execute-api endpoint."
+  }
 }

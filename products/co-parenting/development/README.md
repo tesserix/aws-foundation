@@ -34,8 +34,9 @@ is bounded by that five-minute access-token lifetime.
 `co-parenting-dev.tesserix.app` has a dedicated Route53 zone and four DNS-only
 NS records in the existing Cloudflare `tesserix.app` zone. Existing parent/apex
 and wildcard records are preserved. The API execute-api hostname is disabled.
-The `enable_api` flag defaults to false until the new database, migration, DNS
-delegation and certificate are ready; this is an installation gate, not auth.
+The desired `enable_api` setting is true after database/migration/delegation
+acceptance. A first installation can explicitly set it false while provisioning;
+this is an installation gate, not auth.
 
 Run `python3 scripts/co-parenting-terraform.py init` from the foundation repo.
 The operator wrapper verifies the dev identity and reads the **existing** DNS

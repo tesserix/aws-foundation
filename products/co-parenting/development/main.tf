@@ -24,7 +24,7 @@ provider "aws" {
 variable "artifact_directory" { type = string }
 variable "enable_api" {
   type    = bool
-  default = false
+  default = true
 }
 locals {
   name   = "co-parenting-development"
