@@ -17,7 +17,7 @@ cutover as part of an ordinary gateway deployment.
 
 For apply, dispatch a **new run** with `apply=true` and authorization exactly
 `<stack> <full main source commit SHA>`. This run creates a fresh plan, then pauses
-at the `production` environment. Review that run's actions and confidential saved
+at the `production` environment. Review that run's actions and encrypted saved
 plan before approving. The plan-only artifact from an earlier run cannot be applied
 by a later run. Deletions/replacements require explicit approval for those named
 resources; the authorization text alone does not grant it. Decline unexpected
@@ -100,12 +100,15 @@ GitHub secret. Do not rotate or migrate the retained credential incidentally.
 
 ## Plan handling and verification
 
-The repository must remain private. Binary Terraform plans can contain sensitive
-configuration/state; the private Actions artifact expires after one day. Access
-is limited to repository/artifact readers, which must be acceptable before
-production use. Job summaries list resource addresses and actions, omitting
+The repository is public. Binary Terraform plans can contain sensitive
+configuration/state, so the workflow encrypts the plan and Lambda ZIP bundle with
+GnuPG AES-256 before artifact upload. The artifact expires after one day.
+`AGENTGATEWAY_PLAN_ENCRYPTION_KEY` is a randomly generated repository Actions secret;
+only trusted workflow runs receive it. Never upload the plaintext bundle. Public
+readers can download only ciphertext. Reviewers need authorized key access to decrypt
+the plan; never publish the key or decrypted contents. Job summaries list resource addresses and actions, omitting
 values. Raw Terraform output and JSON are not published; logs remain temporary
-on the ephemeral runner. Review confidential plan values only on an authorized
+on the ephemeral runner. Review decrypted plan values only on an authorized
 machine with Terraform 1.15.5; never attach a rendered plan to a public issue.
 
 After each approved apply, verify cloud resource status and permissions read-only.
@@ -127,3 +130,13 @@ is not end-to-end gateway acceptance.
 
 No live cloud resources, SCP, DNS, or gateway traffic were changed by adding this
 workflow. Environment main-only restrictions were configured through the GitHub API.
+
+## Public repository update, 2026-12-12
+
+The owner explicitly authorized public visibility. A redacted full-history Gitleaks
+scan reported one generic-key finding; inspection identified it as a KMS key UUID
+identifier, not key material. The repository was made public and required reviewer
+Sam123ben was successfully configured on the main-only production environment.
+The earlier private-plan reviewer limitation is resolved. Workflow plan artifacts
+are now encrypted before upload; the original billing and CI bootstrap restrictions
+must be checked against the latest workflow run rather than assumed resolved.

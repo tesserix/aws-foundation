@@ -79,10 +79,19 @@ jobs:
             cp "$TF_ROOT"/runtime/build/*.zip bundle/runtime/build/
           fi
           python3 scripts/agentgateway_delivery.py seal
+      - name: Encrypt the confidential plan for public-repository artifact storage
+        env:
+          PLAN_KEY: ${{ secrets.AGENTGATEWAY_PLAN_ENCRYPTION_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$PLAN_KEY" || { echo 'Configure the plan encryption secret before delivery.'; exit 1; }
+          tar -cf "$RUNNER_TEMP/gateway-plan.tar" -C bundle .
+          printf '%s' "$PLAN_KEY" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --symmetric --cipher-algo AES256 --output bundle.tar.gpg "$RUNNER_TEMP/gateway-plan.tar"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: gateway-plan-${{ github.run_id }}-${{ github.run_attempt }}
-          path: bundle/
+          path: bundle.tar.gpg
           retention-days: 1
           if-no-files-found: error
   apply:
@@ -100,7 +109,17 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: gateway-plan-${{ github.run_id }}-${{ github.run_attempt }}
-          path: bundle/
+          path: encrypted-plan/
+      - name: Decrypt the saved plan
+        env:
+          PLAN_KEY: ${{ secrets.AGENTGATEWAY_PLAN_ENCRYPTION_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$PLAN_KEY" || { echo 'Plan decryption key is unavailable.'; exit 1; }
+          printf '%s' "$PLAN_KEY" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --decrypt --output "$RUNNER_TEMP/gateway-plan.tar" encrypted-plan/bundle.tar.gpg
+          mkdir bundle
+          tar -xf "$RUNNER_TEMP/gateway-plan.tar" -C bundle
       - name: Verify the exact plan, packages, stack, commit and run
         run: python3 scripts/agentgateway_delivery.py verify
       - if: inputs.apply
