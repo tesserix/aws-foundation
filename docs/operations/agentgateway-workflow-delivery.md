@@ -140,3 +140,42 @@ Sam123ben was successfully configured on the main-only production environment.
 The earlier private-plan reviewer limitation is resolved. Workflow plan artifacts
 are now encrypted before upload; the original billing and CI bootstrap restrictions
 must be checked against the latest workflow run rather than assumed resolved.
+
+## Bootstrap plan diagnosis, 2026-12-12
+
+Run `48956130733`, job `150574742914`, failed in `configure`, before AWS OIDC or
+Terraform: both `CONFIG` and `ROLES` were empty. All seven preceding validation
+jobs passed. This was not a Terraform plan failure or provider build regression.
+
+The repository now has nonsecret `AGENTGATEWAY_CONFIG` entries for bootstrap
+(`enable_github_deployment=true`) and GCP, plus the verified GCP provider resource
+name. This is desired configuration, not approval to apply IAM changes.
+Gateway client/model metadata remains intentionally unset.
+
+Read-only production discovery confirms the active principal is
+`AWSReservedSSO_ReadOnly_8dc56911406407ca` in account `838547582458`. Its only live
+GitHub OIDC role, `github-deploy`, trusts Mark8ly and yes-hospital subjects, not
+aws-foundation. Management/production operator profiles return `No access`.
+There is no authenticated, authorized foundation CI principal available here to
+create the initial identity. No product trust or administrator role was borrowed.
+
+Required initial handoff to the foundation IAM/state owner:
+
+1. Provision an approved bootstrap **plan** role in production, trusting exactly
+   `repo:tesserix@263674381/aws-foundation@1487723365:environment:production-plan`,
+   audience `sts.amazonaws.com`. Grant read access to the bootstrap IAM
+   role/policy resources and the bootstrap state object only, with lockfile writes.
+2. Permit that role in the management-owned state bucket policy (and its KMS key
+   policy if applicable), for `shared/agentgateway/bootstrap.tfstate` and its
+   `.tflock`, without broadening access to other stacks' state.
+3. Set `production-plan` environment `AGENTGATEWAY_ROLES` to
+   `{"bootstrap":"<verified existing role ARN>"}`. Do not set an invented ARN or
+   the product `github-deploy` role to make the configuration check pass.
+4. Dispatch bootstrap with `apply=false`. Only after its real plan exists,
+   separately approve named IAM changes and configure the protected bootstrap
+   apply identity. All subsequent delivery remains in GitHub Actions.
+
+GitHub administrator permission alone cannot create AWS IAM trust. Re-running
+without this initial identity will fail before cloud authentication. The workflow
+now reports the missing variable/stack/account in logs and its job summary,
+without printing configuration values.

@@ -26,6 +26,30 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(config, {'require_vertex': True, 'deployment_auth_mode': 'direct'})
         self.assertEqual(role, 'arn:aws:iam::838547582458:role/gateway-plan')
 
+    def test_missing_configuration_names_only_the_missing_variable(self):
+        with self.assertRaisesRegex(ValueError, 'AGENTGATEWAY_CONFIG.*bootstrap'):
+            delivery.configuration('bootstrap', 'refs/heads/main', '', '{}')
+
+    def test_missing_role_names_the_stack_and_target_account(self):
+        with self.assertRaisesRegex(ValueError, 'AGENTGATEWAY_ROLES.*bootstrap.*838547582458'):
+            delivery.configuration('bootstrap', 'refs/heads/main', '{"bootstrap":{}}', '')
+
+    def test_configuration_failure_is_actionable_without_exposing_values(self):
+        import os
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            summary = Path(tmp) / 'summary.md'
+            result = subprocess.run(['python3', str(Path(__file__).with_name('agentgateway_delivery.py')), 'configure'],
+                env={**os.environ, 'STACK': 'bootstrap', 'GITHUB_SHA': 'a' * 40, 'GITHUB_RUN_ID': '123',
+                     'GITHUB_REF': 'refs/heads/main', 'CONFIG': '{"bootstrap":{"not_a_real_secret":"withheld-synthetic-value"}}',
+                     'ROLES': '', 'GITHUB_STEP_SUMMARY': str(summary)}, text=True, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('AGENTGATEWAY_ROLES', result.stderr)
+            self.assertNotIn('withheld-synthetic-value', result.stderr)
+            self.assertIn('bootstrap', summary.read_text())
+            self.assertNotIn('withheld-synthetic-value', summary.read_text())
+
     def test_missing_or_wrong_account_role_is_rejected(self):
         for roles in ['{}', '{"gateway":"arn:aws:iam::737498657979:role/admin"}']:
             with self.assertRaises(ValueError):
