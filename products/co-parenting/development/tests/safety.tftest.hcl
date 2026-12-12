@@ -87,6 +87,13 @@ run "private_pilot" {
     error_message = "All billed runtime resources need product/environment/cost tags."
   }
 }
+run "development_logs_are_short_lived" {
+  command = plan
+  assert {
+    condition     = alltrue([for g in aws_cloudwatch_log_group.lambda : g.retention_in_days == 1]) && aws_cloudwatch_log_group.signup.retention_in_days == 1
+    error_message = "Development Lambda logs keep one day to control cost."
+  }
+}
 run "wrong_account_rejected" {
   command = plan
   override_data {
@@ -144,8 +151,9 @@ run "clean_auth_domain_switch_is_explicit" {
   }
 }
 
-run "files_cdn_is_off_by_default" {
+run "files_cdn_can_be_switched_off" {
   command = plan
+  variables { files_cdn_public_key = "" }
   assert {
     condition     = length(aws_cloudfront_distribution.files) == 0 && !contains(keys(aws_lambda_function.function["api"].environment[0].variables), "FILES_CDN_DOMAIN")
     error_message = "Without a public key the API keeps signing direct S3 URLs."
@@ -153,7 +161,6 @@ run "files_cdn_is_off_by_default" {
 }
 run "files_cdn_serves_only_signed_reads_from_the_private_bucket" {
   command = apply
-  variables { files_cdn_public_key = "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A\n-----END PUBLIC KEY-----" }
   assert {
     condition     = aws_cloudfront_distribution.files[0].default_cache_behavior[0].viewer_protocol_policy == "redirect-to-https" && toset(aws_cloudfront_distribution.files[0].default_cache_behavior[0].allowed_methods) == toset(["GET", "HEAD"]) && length(aws_cloudfront_distribution.files[0].default_cache_behavior[0].trusted_key_groups) == 1
     error_message = "CloudFront must be read-only, HTTPS-only and require a signed URL from the trusted key group."
