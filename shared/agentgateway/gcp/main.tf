@@ -4,10 +4,12 @@ terraform {
     google = { source = "hashicorp/google", version = "= 8.12.0" }
   }
   backend "s3" {
-    key          = "shared/agentgateway/gcp.tfstate"
-    region       = "ap-south-1"
-    use_lockfile = true
-    encrypt      = true
+    expected_bucket_owner = "329930151578"
+    allowed_account_ids   = ["329930151578", "838547582458"]
+    key                   = "shared/agentgateway/gcp.tfstate"
+    region                = "ap-south-1"
+    use_lockfile          = true
+    encrypt               = true
   }
 }
 
@@ -24,6 +26,7 @@ provider "google" {
   project = var.project_id
   region  = "australia-southeast1"
   default_labels = {
+    product    = "shared"
     managed_by = "terraform", repository = "aws-foundation", service = "agentgateway", environment = "production"
     owner      = "platform", cost_centre = "shared-ai", data_classification = "restricted", criticality = "tier-1"
   }

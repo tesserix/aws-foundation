@@ -9,8 +9,10 @@ PostgreSQL or Valkey instance is required by this new gateway path.
 **Status: source implemented and locally checked; not deployed or runtime accepted.**
 Read the [R&D study](../../docs/rnd/agentgateway-aws-gcp-2026-12-12.md) and
 [verification record](../../docs/verification/agentgateway-2026-12-12.md).
-The active AWS production identity is ReadOnly; Sydney is explicitly denied by
-the existing SCP; the active GCP identity cannot inspect this project's IAM.
+The configured AWS production identity is ReadOnly and Sydney remains denied by
+the existing SCP. Follow-up discovery verified the existing GCP operator
+`unidevidp@gmail.com` has project access; the helper selects it explicitly.
+See [production-pattern alignment](../../docs/verification/agentgateway-production-patterns-2026-12-12.md).
 
 ## Components and ownership
 
@@ -40,6 +42,7 @@ There is no unchecked `local-exec` or background mutation process.
 | Setting | Default / behavior |
 | --- | --- |
 | Policy enforcement | Always `ENFORCE`; no production bypass switch |
+| `deployment_auth_mode` | `foundation`: existing management → production member → scoped gateway role; `member` and already-authenticated `direct` modes are explicit alternatives |
 | Inbound identity | Zitadel JWT issuer/audience and explicit distinct machine-client allowlist |
 | Input checks | Harmful content and prompt injection/jailbreak checks |
 | Sensitive data | Input/output email, phone, payment-card and AWS-credential redaction |
@@ -57,6 +60,7 @@ There is no unchecked `local-exec` or background mutation process.
 | Logs | 14-day Lambda diagnostics; no application prompt, response, token or rendered configuration logging |
 | Monitoring | CloudWatch dashboard and Lambda error alarms; existing approved SNS alarm topics are optional |
 | Ownership | Service, repository, owner, environment, shared-consumer scope, cost centre, restricted data classification and tier-1 criticality tags; equivalent GCP labels where supported |
+| Shared infrastructure | Existing Mumbai WAF SSM contract is consumed automatically; `product=shared` and `Name` tags follow current production resources |
 
 The initial supported public model contract is **OpenAI Chat Completions** at
 `POST /v1/chat/completions`, with explicit model IDs/aliases and `max_tokens`.
@@ -135,17 +139,58 @@ All Terraform tests use mocks and do not apply cloud changes. CI runs these
 checks with Node 24, locked dependencies/providers and read-only repository
 permissions; it has no automatic production apply job.
 
+## Existing production operator path
+
+Shared production foundation stacks use management credentials for the existing
+state bucket and assume `OrganizationAccountAccessRole` in production. The
+gateway follows that path, then assumes its narrower Sydney gateway role.
+STS is pinned to Mumbai so assuming the scoped role does not itself require an
+organization-wide Sydney exception. Product SST deployments remain separate;
+they use their existing environment-bound GitHub OIDC roles.
+
+```sh
+aws login --profile tesserix-mgmt --region ap-south-1
+aws sts get-caller-identity --profile tesserix-mgmt --query Account --output text
+python3 scripts/agentgateway_operator.py --stack bootstrap --profile tesserix-mgmt -- init -backend-config=bucket=tesserix-tfstate-329930151578
+python3 scripts/agentgateway_operator.py --stack bootstrap --profile tesserix-mgmt -- plan -out=bootstrap.plan
+```
+
+Expected source account is `329930151578`. The existing production member role
+is the default trusted deployment principal, so a new human identity is not
+needed. Each stack keeps its own state key and checks the state bucket's owner.
+Do not use the configured `tesserix-production` ReadOnly profile as a substitute.
+The `tesserix-mgmt` login profile is not currently configured on this machine;
+the operations SSO profiles currently fail authorization.
+
+The same helper supports `--stack gateway`, `gcp` and `dns`. For GCP it obtains
+a short-lived token from the existing `unidevidp@gmail.com` operator and passes
+it only in the Terraform child environment, without changing global gcloud/ADC
+configuration or writing token files. DNS uses an already supplied Cloudflare
+token or the existing retained `prod-cloudflare-api-token` source, as the current
+foundation helper does. Stale ambient AWS credentials/debug logging are removed
+from the child environment so the selected profile controls authentication.
+
+Use `--auth-mode member` only with an already assumed production foundation role,
+and `--auth-mode direct` only for the already assumed scoped gateway/OIDC role.
+Bootstrap accepts only foundation/member. Direct CI additionally needs explicit
+access to management-owned state; this change does not broaden its bucket policy.
+GitHub trust uses the verified immutable repository subject
+`repo:tesserix@263674381/aws-foundation@1487723365:environment:production`.
+No protected production environment currently exists on this repository, so
+OIDC deployment stays disabled until that existing production control is set up.
+
 ## Deployment sequence and approval boundaries
 
-1. Run `python3 scripts/agentgateway-preflight.py --profile <profile>`. It prints
+1. Run `python3 scripts/agentgateway-preflight.py --profile tesserix-mgmt`. It prints
    sanitized read-only status and exits nonzero unless the dedicated AWS deploy
    role, Sydney discovery, GCP project and federation discovery are accessible.
+   It uses the same member/gateway role chain and explicit GCP operator. Before
+   bootstrap creates the scoped role it is expected to report not ready.
    It is a readiness check, not proof of every write permission or approval.
 2. Establish approved bootstrap credentials and existing state-bucket access.
    Initialize each stack against the foundation bucket, using its separate
-   checked-in state key. `bootstrap/` needs an exact approved IAM deploy
-   principal (or the protected GitHub production environment), not the current
-   ReadOnly role. The state owner must permit the new role; S3 IAM permissions
+   checked-in state key. `bootstrap/` trusts the existing production member role
+   by default. The state owner must permit any new direct CI role; S3 IAM permissions
    alone do not bypass a cross-account bucket policy or KMS key policy.
 3. Capture the current organization policy/attachments before an approved policy
    mutation. Review `org/` with `enable_agentgateway_sydney=true`. This creates
@@ -179,8 +224,8 @@ permissions; it has no automatic production apply job.
    separately approved. Verify any alias/fallback with compatible models and
    unknown outcomes before enabling its flag.
 8. Review `enable_domain=true` with the validated certificate ARN and the existing
-   production CloudFront WAF ARN. Its current verified ARN is recorded in
-   `example.tfvars`. The existing ACL's enforcement/count configuration must be
+   production CloudFront WAF contract in Mumbai. Its current verified ARN is
+   recorded in the evidence; `web_acl_arn=null` discovers it. The existing ACL's enforcement/count configuration must be
    checked; attaching it is not proof that its rules block. Origin JWT and policy
    checks still apply on the direct managed endpoint; CloudFront WAF alone is
    not an origin-only enforcement boundary.

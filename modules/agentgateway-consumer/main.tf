@@ -34,6 +34,7 @@ resource "aws_security_group" "endpoint" {
   tags = {
     managed-by       = "terraform", repository = "tesserix/aws-foundation", service = "agentgateway", owner = "platform"
     environment      = var.environment, cost-centre = "shared-ai", data-classification = "restricted", criticality = "tier-1"
+    product          = "shared", Name = "agentgateway-production"
     consumer-account = var.account_id
   }
 }
