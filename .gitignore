@@ -5,3 +5,4 @@
 !example.tfvars
 .terraform.lock.hcl.bak
 crash.log
+__pycache__/

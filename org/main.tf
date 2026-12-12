@@ -77,7 +77,8 @@ resource "aws_organizations_policy" "region_restriction" {
   name        = "AdvancedModeRegionRestrictionSecurityControlPolicy"
   description = "AdvancedModeRegionRestrictionSecurityControlPolicy"
   type        = "SERVICE_CONTROL_POLICY"
-  content     = file("${path.module}/policies/region-restriction.json")
+  content     = jsonencode(local.active_region_policy)
+  depends_on  = [aws_organizations_policy_attachment.agentgateway_sydney]
 }
 
 # Lambda@Edge functions can only be created in us-east-1, so the region lock above exempts

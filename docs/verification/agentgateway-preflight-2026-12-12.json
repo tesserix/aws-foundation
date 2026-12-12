@@ -1,0 +1,15 @@
+{
+  "account": "838547582458",
+  "aws_region": "ap-southeast-2",
+  "gcp_project": "tesseracthub-480811",
+  "vertex_location": "australia-southeast1",
+  "checks": {
+    "aws_production_identity": true,
+    "dedicated_deployment_role": false,
+    "sydney_gateway_read_access": false,
+    "gcp_project_read_access": false,
+    "gcp_federation_read_access": false
+  },
+  "ready_for_authenticated_plan": false,
+  "production_approval": "required separately for the reviewed plans"
+}
