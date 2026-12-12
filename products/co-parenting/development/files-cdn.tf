@@ -1,10 +1,20 @@
 variable "files_cdn_public_key" {
   type        = string
-  default     = ""
-  description = "PEM public half of the CloudFront signing key; empty keeps file reads on direct S3 URLs."
+  default     = <<-PEM
+    -----BEGIN PUBLIC KEY-----
+    MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtoFZ1r/g2H5vSj5ZaYcu
+    lc+Lki+roieBzf1nZNjbzGhRA3NdM6qsCs76CePojM/PFFbCNOhJZuVCMOcoK1Zo
+    rk0TNTXp+/kMks5JhREAtnXbqhaeJ8MoixbsaXowthI4qab4tukqzV+qkqxdS7fE
+    ZuQPc2qg8GuQnYur70FuevS1t1D5clLpdQ01hGD7VhohVcOvt4FHqCkVcYD3DIL/
+    Uf25fp3gZSIC50ODH551Xw3NYw55RSn8o5iDJjlVt69bfSAHCgBnO5Q4gh01qz/s
+    H36cFad4EsyCayQtLicRHnqcRaaq7RQLMzoDoAuEAv4mjQfnFKUst5XcXbDetlZl
+    GwIDAQAB
+    -----END PUBLIC KEY-----
+  PEM
+  description = "PEM public half of the CloudFront signing key (public by design); empty keeps file reads on direct S3 URLs. The private half lives only in co-parenting/development/files-cdn-signing-key."
 }
 locals {
-  files_cdn = var.files_cdn_public_key != ""
+  files_cdn = trimspace(var.files_cdn_public_key) != ""
   tags      = { product = "co-parenting", environment = "development", managed-by = "terraform", cost-center = "co-parenting", owner = "tesserix" }
 }
 resource "aws_secretsmanager_secret" "files_cdn_key" {

@@ -145,7 +145,7 @@ resource "aws_cognito_user" "pilot" {
   force_alias_creation = false
   lifecycle {
     prevent_destroy = true
-    ignore_changes  = [attributes["identities"]]
+    ignore_changes  = [attributes["identities"], attributes["name"], attributes["picture"]]
   }
 }
 resource "aws_cognito_user_pool_client" "client" {
@@ -212,7 +212,7 @@ resource "aws_iam_role" "lambda" {
 resource "aws_cloudwatch_log_group" "lambda" {
   for_each          = local.functions
   name              = "/aws/lambda/${local.name}-${each.key}"
-  retention_in_days = 14
+  retention_in_days = 1
 }
 resource "aws_iam_role_policy" "lambda" {
   for_each = local.functions
@@ -443,7 +443,7 @@ resource "aws_iam_role" "signup" {
 }
 resource "aws_cloudwatch_log_group" "signup" {
   name              = "/aws/lambda/${local.name}-google-signup"
-  retention_in_days = 14
+  retention_in_days = 1
 }
 resource "aws_iam_role_policy" "signup_runtime" {
   role = aws_iam_role.signup.id
