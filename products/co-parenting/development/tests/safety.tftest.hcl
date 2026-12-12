@@ -12,6 +12,7 @@ mock_provider "aws" {
   mock_resource "aws_cloudwatch_event_rule" { defaults = { arn = "arn:aws:events:ap-south-1:737498657979:rule/co-parenting-development-events" } }
 
   mock_resource "aws_cognito_user_pool" { defaults = { arn = "arn:aws:cognito-idp:ap-south-1:737498657979:userpool/ap-south-1_test" } }
+  mock_resource "aws_cloudfront_distribution" { defaults = { arn = "arn:aws:cloudfront::737498657979:distribution/E2TESTDIST", domain_name = "d111111abcdef8.cloudfront.net" } }
   mock_resource "aws_s3_bucket" { defaults = { arn = "arn:aws:s3:::co-parenting-development-files-737498657979" } }
   mock_resource "aws_acm_certificate_validation" { defaults = { certificate_arn = "arn:aws:acm:ap-south-1:737498657979:certificate/11111111-1111-1111-1111-111111111111" } }
 
@@ -140,5 +141,37 @@ run "clean_auth_domain_switch_is_explicit" {
   assert {
     condition     = aws_cognito_user_pool_domain.auth.domain == "auth.co-parenting-dev.tesserix.app" && aws_cognito_user_pool_domain.login.domain == "co-parenting-dev-737498657979" && aws_lambda_function.function["api"].environment[0].variables.COGNITO_DOMAIN == "https://auth.co-parenting-dev.tesserix.app" && aws_route53_record.auth.name == "auth.co-parenting-dev.tesserix.app"
     error_message = "Use the dedicated branded auth domain and preserve the prefix domain during cutover."
+  }
+}
+
+run "files_cdn_is_off_by_default" {
+  command = plan
+  assert {
+    condition     = length(aws_cloudfront_distribution.files) == 0 && !contains(keys(aws_lambda_function.function["api"].environment[0].variables), "FILES_CDN_DOMAIN")
+    error_message = "Without a public key the API keeps signing direct S3 URLs."
+  }
+}
+run "files_cdn_serves_only_signed_reads_from_the_private_bucket" {
+  command = apply
+  variables { files_cdn_public_key = "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A\n-----END PUBLIC KEY-----" }
+  assert {
+    condition     = aws_cloudfront_distribution.files[0].default_cache_behavior[0].viewer_protocol_policy == "redirect-to-https" && toset(aws_cloudfront_distribution.files[0].default_cache_behavior[0].allowed_methods) == toset(["GET", "HEAD"]) && length(aws_cloudfront_distribution.files[0].default_cache_behavior[0].trusted_key_groups) == 1
+    error_message = "CloudFront must be read-only, HTTPS-only and require a signed URL from the trusted key group."
+  }
+  assert {
+    condition     = aws_cloudfront_origin_access_control.files[0].signing_behavior == "always" && aws_cloudfront_origin_access_control.files[0].origin_access_control_origin_type == "s3"
+    error_message = "CloudFront must reach the private bucket only through origin access control."
+  }
+  assert {
+    condition     = toset(aws_cloudfront_cache_policy.files[0].parameters_in_cache_key_and_forwarded_to_origin[0].query_strings_config[0].query_strings[0].items) == toset(["response-content-disposition"]) && aws_cloudfront_cache_policy.files[0].parameters_in_cache_key_and_forwarded_to_origin[0].query_strings_config[0].query_string_behavior == "whitelist"
+    error_message = "Only the response disposition may vary the cache key; signature parameters must not."
+  }
+  assert {
+    condition     = length([for s in jsondecode(aws_s3_bucket_policy.files.policy).Statement : s if s.Sid == "AllowCloudFrontRead" && s.Principal.Service == "cloudfront.amazonaws.com" && s.Resource == "arn:aws:s3:::co-parenting-development-files-737498657979/groups/*/files/*" && s.Condition.StringEquals["AWS:SourceArn"] == "arn:aws:cloudfront::737498657979:distribution/E2TESTDIST"]) == 1
+    error_message = "Only this distribution may read the file prefix."
+  }
+  assert {
+    condition     = aws_lambda_function.function["api"].environment[0].variables.FILES_CDN_DOMAIN == "d111111abcdef8.cloudfront.net" && aws_lambda_function.function["api"].environment[0].variables.FILES_CDN_KEY_ID != "" && aws_lambda_function.function["api"].environment[0].variables.FILES_CDN_KEY_SECRET_ARN != ""
+    error_message = "The API must receive all three CDN settings together."
   }
 }
