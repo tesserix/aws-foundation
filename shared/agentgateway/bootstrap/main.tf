@@ -39,7 +39,7 @@ variable "deployment_principal_arns" {
 }
 
 variable "enable_github_deployment" {
-  description = "Trust only this repository's protected production environment using the pre-existing GitHub OIDC provider. No apply workflow is installed automatically."
+  description = "Trust only this repository's protected production environment using the pre-existing GitHub OIDC provider. Use the repository delivery workflow after this trust and state access are approved and bootstrapped."
   type        = bool
   default     = false
 }

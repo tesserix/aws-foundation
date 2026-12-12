@@ -1,10 +1,11 @@
 name: Shared agent gateway
 on:
   pull_request:
-    paths: ["shared/agentgateway/**", "modules/agentgateway-consumer/**", "org/**", "scripts/*agentgateway*", ".github/workflows/agentgateway.yml"]
+    paths: ["shared/agentgateway/**", "modules/agentgateway-consumer/**", "org/**", "scripts/*agentgateway*", ".github/workflows/agentgateway*.yml", ".github/actions/agentgateway-auth/**"]
   push:
     branches: [main]
-    paths: ["shared/agentgateway/**", "modules/agentgateway-consumer/**", "org/**", "scripts/*agentgateway*", ".github/workflows/agentgateway.yml"]
+    paths: ["shared/agentgateway/**", "modules/agentgateway-consumer/**", "org/**", "scripts/*agentgateway*", ".github/workflows/agentgateway*.yml", ".github/actions/agentgateway-auth/**"]
+  workflow_call:
   workflow_dispatch:
 permissions:
   contents: read

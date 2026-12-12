@@ -1,0 +1,134 @@
+name: Deploy shared agent gateway
+run-name: Gateway ${{ inputs.stack }} (${{ inputs.apply && 'review then apply' || 'plan only' }})
+on:
+  workflow_dispatch:
+    inputs:
+      stack:
+        description: Exact production change to plan (organization includes SCP review)
+        type: choice
+        options: [bootstrap, organization, gcp, certificate, gateway, dns-cutover]
+        default: bootstrap
+      apply:
+        description: Apply the saved plan after production environment approval
+        type: boolean
+        default: false
+      authorization:
+        description: 'For apply only: <stack> <full main commit SHA>'
+        type: string
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: agentgateway-production-delivery
+  cancel-in-progress: false
+env:
+  STACK: ${{ inputs.stack }}
+  APPLY: ${{ inputs.apply }}
+  AUTHORIZATION: ${{ inputs.authorization }}
+  TF_IN_AUTOMATION: 'true'
+  TF_INPUT: 'false'
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/agentgateway.yml
+  plan:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production-plan
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - if: inputs.apply
+        name: Require supported production reviewer protection
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/agentgateway_delivery.py protection
+      - id: auth
+        uses: ./.github/actions/agentgateway-auth
+        with:
+          config: ${{ vars.AGENTGATEWAY_CONFIG }}
+          roles: ${{ vars.AGENTGATEWAY_ROLES }}
+          gcp_provider: ${{ vars.AGENTGATEWAY_GCP_PROVIDER }}
+          gcp_service_account: ${{ vars.AGENTGATEWAY_GCP_SERVICE_ACCOUNT }}
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd
+        with:
+          terraform_version: 1.15.5
+          terraform_wrapper: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - if: inputs.stack == 'gateway'
+        run: npm ci && npm run build
+        working-directory: shared/agentgateway/runtime
+      - name: Plan without logging configuration or values
+        env:
+          TF_ROOT: ${{ steps.auth.outputs.path }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir bundle
+          terraform -chdir="$TF_ROOT" init -input=false -lockfile=readonly -backend-config=bucket=tesserix-tfstate-329930151578 > "$RUNNER_TEMP/init.log" 2>&1 || { echo 'State init failed; check OIDC and state-bucket prerequisites.'; exit 1; }
+          terraform -chdir="$TF_ROOT" plan -input=false -no-color -out="$GITHUB_WORKSPACE/bundle/plan.tfplan" > "$RUNNER_TEMP/plan.log" 2>&1 || { echo 'Terraform plan failed; review stack configuration, IAM and SCP prerequisites. Raw values were withheld.'; exit 1; }
+          terraform -chdir="$TF_ROOT" show -json "$GITHUB_WORKSPACE/bundle/plan.tfplan" | python3 scripts/agentgateway_delivery.py summary
+          if [ "$STACK" = gateway ]; then
+            mkdir -p bundle/runtime/build
+            cp "$TF_ROOT"/runtime/build/*.zip bundle/runtime/build/
+          fi
+          python3 scripts/agentgateway_delivery.py seal
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gateway-plan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: bundle/
+          retention-days: 1
+          if-no-files-found: error
+  apply:
+    if: inputs.apply
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: gateway-plan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: bundle/
+      - name: Verify the exact plan, packages, stack, commit and run
+        run: python3 scripts/agentgateway_delivery.py verify
+      - if: inputs.apply
+        name: Require supported production reviewer protection
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/agentgateway_delivery.py protection
+      - id: auth
+        uses: ./.github/actions/agentgateway-auth
+        with:
+          config: ${{ vars.AGENTGATEWAY_CONFIG }}
+          roles: ${{ vars.AGENTGATEWAY_ROLES }}
+          gcp_provider: ${{ vars.AGENTGATEWAY_GCP_PROVIDER }}
+          gcp_service_account: ${{ vars.AGENTGATEWAY_GCP_SERVICE_ACCOUNT }}
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd
+        with:
+          terraform_version: 1.15.5
+          terraform_wrapper: false
+      - name: Apply only the reviewed saved plan
+        env:
+          TF_ROOT: ${{ steps.auth.outputs.path }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          terraform -chdir="$TF_ROOT" init -input=false -lockfile=readonly -backend-config=bucket=tesserix-tfstate-329930151578 > "$RUNNER_TEMP/init.log" 2>&1 || { echo 'State init failed; check approved identity and bucket access.'; exit 1; }
+          if [ "$STACK" = gateway ]; then
+            mkdir -p "$TF_ROOT/runtime/build"
+            cp bundle/runtime/build/*.zip "$TF_ROOT/runtime/build/"
+          fi
+          terraform -chdir="$TF_ROOT" apply -input=false -no-color "$GITHUB_WORKSPACE/bundle/plan.tfplan" > "$RUNNER_TEMP/apply.log" 2>&1 || { echo 'Saved-plan apply failed; inspect cloud state before generating a new plan. Automatic retry and rollback are disabled.'; exit 1; }
+          echo 'Applied reviewed saved plan.' >> "$GITHUB_STEP_SUMMARY"
