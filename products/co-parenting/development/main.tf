@@ -252,6 +252,10 @@ resource "aws_lambda_function" "function" {
       FILES_BUCKET          = aws_s3_bucket.files.id
       COGNITO_DOMAIN        = local.auth_url
       SUBJECT_ACTORS        = jsonencode({ for actor, user in aws_cognito_user.pilot : user.sub => actor })
+      } : {}, each.key == "api" && local.files_cdn ? {
+      FILES_CDN_DOMAIN         = aws_cloudfront_distribution.files[0].domain_name
+      FILES_CDN_KEY_ID         = aws_cloudfront_public_key.files[0].id
+      FILES_CDN_KEY_SECRET_ARN = aws_secretsmanager_secret.files_cdn_key[0].arn
     } : {})
   }
   depends_on = [aws_iam_role_policy.lambda, aws_cloudwatch_log_group.lambda]
@@ -408,10 +412,12 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "files" {
 }
 resource "aws_s3_bucket_policy" "files" {
   bucket = aws_s3_bucket.files.id
-  policy = jsonencode({ Version = "2012-10-17", Statement = [
+  policy = jsonencode({ Version = "2012-10-17", Statement = concat([
     { Sid = "RequireTLS", Effect = "Deny", Principal = "*", Action = "s3:*", Resource = [aws_s3_bucket.files.arn, "${aws_s3_bucket.files.arn}/*"], Condition = { Bool = { "aws:SecureTransport" = "false" } } },
     { Sid = "RequireEncryption", Effect = "Deny", Principal = "*", Action = "s3:PutObject", Resource = "${aws_s3_bucket.files.arn}/*", Condition = { StringNotEquals = { "s3:x-amz-server-side-encryption" = "AES256" } } }
-  ] })
+    ], local.files_cdn ? [
+    { Sid = "AllowCloudFrontRead", Effect = "Allow", Principal = { Service = "cloudfront.amazonaws.com" }, Action = "s3:GetObject", Resource = "${aws_s3_bucket.files.arn}/groups/*/files/*", Condition = { StringEquals = { "AWS:SourceArn" = aws_cloudfront_distribution.files[0].arn } } }
+  ] : []) })
 }
 resource "aws_s3_bucket_cors_configuration" "files" {
   bucket = aws_s3_bucket.files.id
@@ -425,7 +431,7 @@ resource "aws_s3_bucket_cors_configuration" "files" {
 }
 resource "aws_iam_role_policy" "api_files" {
   role   = aws_iam_role.lambda["api"].id
-  policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject"], Resource = "${aws_s3_bucket.files.arn}/groups/*/files/*" }] })
+  policy = jsonencode({ Version = "2012-10-17", Statement = concat([{ Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject"], Resource = "${aws_s3_bucket.files.arn}/groups/*/files/*" }], local.files_cdn ? [{ Effect = "Allow", Action = ["secretsmanager:GetSecretValue"], Resource = aws_secretsmanager_secret.files_cdn_key[0].arn }] : []) })
 }
 resource "aws_vpc_endpoint_route_table_association" "s3" {
   vpc_endpoint_id = "vpce-0e182118951d570a6"
