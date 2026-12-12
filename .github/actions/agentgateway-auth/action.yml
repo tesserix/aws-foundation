@@ -1,0 +1,61 @@
+name: Gateway deployment identity
+description: Configure an explicit stack and environment-bound cloud identities
+inputs:
+  config:
+    required: true
+    description: Nonsecret stack variables JSON
+  roles:
+    required: true
+    description: Environment-specific stack role map JSON
+  gcp_provider:
+    required: false
+    description: Verified GitHub federation provider
+  gcp_service_account:
+    required: false
+    description: Environment-specific GCP deployment service account
+outputs:
+  path:
+    description: Selected Terraform root
+    value: ${{ steps.config.outputs.path }}
+runs:
+  using: composite
+  steps:
+    - id: config
+      shell: bash
+      env:
+        CONFIG: ${{ inputs.config }}
+        ROLES: ${{ inputs.roles }}
+      run: python3 scripts/agentgateway_delivery.py configure
+    - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a
+      with:
+        role-to-assume: ${{ steps.config.outputs.role }}
+        aws-region: ap-south-1
+        role-session-name: gateway-${{ github.run_id }}
+        role-duration-seconds: 3600
+        allowed-account-ids: '329930151578,838547582458'
+        unset-current-credentials: true
+    - if: env.STACK == 'gcp' || env.STACK == 'certificate' || env.STACK == 'dns-cutover'
+      id: google
+      uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+      with:
+        workload_identity_provider: ${{ inputs.gcp_provider }}
+        service_account: ${{ inputs.gcp_service_account }}
+        token_format: access_token
+        create_credentials_file: true
+    - if: env.STACK == 'certificate' || env.STACK == 'dns-cutover'
+      shell: bash
+      env:
+        ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
+      run: |
+        python3 - <<'PY'
+        import base64, json, os, urllib.request
+        url = 'https://secretmanager.googleapis.com/v1/projects/tesseracthub-480811/secrets/prod-cloudflare-api-token/versions/latest:access'
+        request = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + os.environ['ACCESS_TOKEN']})
+        with urllib.request.urlopen(request, timeout=30) as response:
+            token = base64.b64decode(json.load(response)['payload']['data']).decode().strip()
+        if not token or '\n' in token or '\r' in token:
+            raise SystemExit('Invalid retained DNS credential format')
+        print('::add-mask::' + token.replace('%', '%25'))
+        with open(os.environ['GITHUB_ENV'], 'a') as target:
+            target.write('CLOUDFLARE_API_TOKEN=' + token + '\n')
+        PY
