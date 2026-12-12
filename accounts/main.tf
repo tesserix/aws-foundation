@@ -53,6 +53,9 @@ module "github_prod" {
   github_org   = local.github_org
   repos        = ["mark8ly", "yes-hospital"]
   environments = ["production"]
+  repository_subject_prefixes = {
+    yes-hospital = "repo:tesserix@263674381/yes-hospital@1143152479"
+  }
 }
 
 module "github_development" {
@@ -71,6 +74,9 @@ module "github_platform" {
   providers  = { aws = aws.platform }
   github_org = local.github_org
   repos      = ["tesserix-cms", "tesserix-home"]
+  repository_subject_prefixes = {
+    tesserix-cms = "repo:tesserix@263674381/tesserix-cms@1460798578"
+  }
   # tesserix-home deploys its platform SST app (staff Cognito pool, console, platform-api)
   # to stage dev, then production behind a required reviewer.
   environments = ["production", "dev"]
