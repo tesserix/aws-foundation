@@ -9,11 +9,17 @@ Runs alongside the GKE cluster until each product has moved.
 | `org/` | Organization, member accounts, guardrail SCPs, org CloudTrail, budget, anomaly alerts | S3 |
 | `accounts/` | Inside each member account: GitHub OIDC provider + `github-deploy` role | S3 |
 | `shared/prod/` | Prod Postgres (foundation-owned) and the shared WAF web ACLs | S3 |
+| `shared/agentgateway/` | Shared managed AI gateway, Vertex federation, scoped deployment identity and staged certificate/DNS automation | Separate S3 state per stack |
 
 Accounts: `platform` (shared CMS and shared services), `prod`, `development`
 (torn down and brought up on demand). Product runtimes remain in their owning
 repositories: Mark8ly uses SST and Helivanta uses Terraform. This repository
 owns shared foundations and delegated product DNS outside runtime teardown.
+
+The [shared gateway runbook](shared/agentgateway/README.md) and
+[R&D study](docs/rnd/agentgateway-aws-gcp-2026-12-12.md) describe the selected Sydney
+AgentCore/Vertex design. Source and local checks do not establish production
+deployment; the scoped SCP change and DNS cutover are disabled pending review.
 
 ## First-time setup
 
