@@ -75,3 +75,15 @@ run "durable_delivery_is_private_bounded_and_recoverable" {
     error_message = "Isolate worker concurrency within the database budget."
   }
 }
+
+run "invitation_email_uses_worker_only_credentials_and_explicit_provider" {
+  command = apply
+  assert {
+    condition     = aws_lambda_function.delivery.environment[0].variables.EMAIL_PROVIDER == "resend" && aws_lambda_function.delivery.environment[0].variables.EMAIL_SECRET_ARN == aws_secretsmanager_secret.email.arn
+    error_message = "Only the delivery worker receives the email secret reference."
+  }
+  assert {
+    condition     = jsondecode(aws_cloudwatch_event_target.email.input).action == "email" && aws_cloudwatch_event_target.email.rule == aws_cloudwatch_event_rule.delivery.name
+    error_message = "Email jobs use their own bounded scheduled invocation."
+  }
+}
