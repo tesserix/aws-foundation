@@ -51,6 +51,19 @@ Federation signing had its own missing-export failure before implementation.
 No tests were skipped to obtain green results. Representative live acceptance
 requires usable scoped credentials and a separately approved production plan.
 
+## Hosted CI availability
+
+[PR #15](https://github.com/tesserix/aws-foundation/pull/15) triggered
+[Actions run 48952069166](https://github.com/tesserix/aws-foundation/actions/runs/48952069166).
+All seven Actions jobs failed **before any steps started**. GitHub's check
+annotation says: “The job was not started because recent account payments have
+failed or your spending limit needs to be increased.” No runner logs exist for
+these jobs. This is a hosted execution/billing blocker, not a passing CI result
+or an observed application/test failure. The local results above remain the
+available execution evidence. GitGuardian completed successfully and found no
+secrets in the implementation commit. No billing setting or CI check status was
+changed to bypass this restriction.
+
 ## Read-only cloud observations
 
 `python3 scripts/agentgateway-preflight.py --profile tesserix-production` exited
