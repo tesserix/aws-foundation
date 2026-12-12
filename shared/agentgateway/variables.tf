@@ -89,7 +89,7 @@ variable "certificate_arn" {
 }
 
 variable "web_acl_arn" {
-  description = "Existing production CLOUDFRONT WAF ARN; required before enabling the custom domain."
+  description = "Optional CloudFront WAF override; default reuses foundation's /platform/waf/cloudfront-web-acl-arn metadata in Mumbai."
   type        = string
   default     = null
   validation {

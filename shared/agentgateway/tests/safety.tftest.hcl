@@ -21,6 +21,12 @@ mock_provider "aws" {
   }
 }
 mock_provider "aws" { alias = "edge" }
+mock_provider "aws" {
+  alias = "foundation"
+  mock_data "aws_ssm_parameter" {
+    defaults = { type = "String", value = "arn:aws:wafv2:us-east-1:838547582458:global/webacl/prod-cloudfront/139d394f-9597-49ac-b685-ed28817eb37e" }
+  }
+}
 mock_provider "archive" {}
 
 variables {
@@ -36,6 +42,10 @@ run "gateway_requires_authenticated_clients_and_enforced_policy" {
   assert {
     condition     = aws_bedrockagentcore_gateway.production.authorizer_type == "CUSTOM_JWT" && aws_bedrockagentcore_gateway.production.policy_engine_configuration[0].mode == "ENFORCE" && aws_bedrockagentcore_gateway.production.authorizer_configuration[0].custom_jwt_authorizer[0].allowed_clients == toset(["synthetic-production"])
     error_message = "The shared gateway must never accept arbitrary JWT clients or disable policy enforcement."
+  }
+  assert {
+    condition     = aws_cloudfront_distribution.gateway.web_acl_id == "arn:aws:wafv2:us-east-1:838547582458:global/webacl/prod-cloudfront/139d394f-9597-49ac-b685-ed28817eb37e"
+    error_message = "Reuse foundation's published production WAF contract by default."
   }
   assert {
     condition     = length(aws_lambda_function.vertex) == 0 && length(aws_bedrockagentcore_gateway_target.vertex) == 0

@@ -5,20 +5,27 @@ terraform {
     cloudflare = { source = "cloudflare/cloudflare", version = "= 5.12.0" }
   }
   backend "s3" {
-    key          = "shared/agentgateway/dns.tfstate"
-    region       = "ap-south-1"
-    use_lockfile = true
-    encrypt      = true
+    expected_bucket_owner = "329930151578"
+    allowed_account_ids   = ["329930151578", "838547582458"]
+    key                   = "shared/agentgateway/dns.tfstate"
+    region                = "ap-south-1"
+    use_lockfile          = true
+    encrypt               = true
   }
 }
 
 provider "aws" {
   region              = "us-east-1"
   allowed_account_ids = ["838547582458"]
-  assume_role { role_arn = "arn:aws:iam::838547582458:role/agentgateway-production-deploy" }
+  sts_region          = "ap-south-1"
+  dynamic "assume_role" {
+    for_each = local.deployment_role_chain
+    content { role_arn = assume_role.value }
+  }
   default_tags { tags = {
     managed-by  = "terraform", repository = "tesserix/aws-foundation", service = "agentgateway", owner = "platform"
     environment = "production", cost-centre = "shared-ai", data-classification = "restricted", criticality = "tier-1"
+    product     = "shared", Name = "agentgateway-production"
   } }
 }
 

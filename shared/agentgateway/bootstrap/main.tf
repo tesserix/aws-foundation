@@ -2,21 +2,28 @@ terraform {
   required_version = ">= 1.15, < 2.0"
   required_providers { aws = { source = "hashicorp/aws", version = "= 6.75.0" } }
   backend "s3" {
-    key          = "shared/agentgateway/bootstrap.tfstate"
-    region       = "ap-south-1"
-    use_lockfile = true
-    encrypt      = true
+    expected_bucket_owner = "329930151578"
+    allowed_account_ids   = ["329930151578", "838547582458"]
+    key                   = "shared/agentgateway/bootstrap.tfstate"
+    region                = "ap-south-1"
+    use_lockfile          = true
+    encrypt               = true
   }
 }
 
 provider "aws" {
   region              = "ap-south-1"
   allowed_account_ids = ["838547582458"]
-  assume_role { role_arn = "arn:aws:iam::838547582458:role/OrganizationAccountAccessRole" }
+  sts_region          = "ap-south-1"
+  dynamic "assume_role" {
+    for_each = var.deployment_auth_mode == "foundation" ? ["arn:aws:iam::838547582458:role/OrganizationAccountAccessRole"] : []
+    content { role_arn = assume_role.value }
+  }
   default_tags {
     tags = {
       managed-by  = "terraform", repository = "tesserix/aws-foundation", service = "agentgateway", owner = "platform"
       environment = "production", cost-centre = "shared-ai", data-classification = "restricted", criticality = "tier-1"
+      product     = "shared", Name = "agentgateway-production"
     }
   }
 }
@@ -24,7 +31,7 @@ provider "aws" {
 variable "deployment_principal_arns" {
   description = "Exact approved IAM roles allowed to assume the gateway deployment role. Never an account root or a wildcard."
   type        = set(string)
-  default     = []
+  default     = ["arn:aws:iam::838547582458:role/OrganizationAccountAccessRole"]
   validation {
     condition     = alltrue([for arn in var.deployment_principal_arns : can(regex("^arn:aws:iam::[0-9]{12}:role/[^*]+$", arn)) && !strcontains(arn, "ReadOnly")])
     error_message = "Use exact approved write-capable IAM role ARNs, without wildcard or root trust."
@@ -40,6 +47,7 @@ variable "enable_github_deployment" {
 variable "state_bucket_arn" {
   description = "Existing foundation state bucket ARN. Its owner must separately permit this role; this stack does not broaden the bucket policy."
   type        = string
+  default     = "arn:aws:s3:::tesserix-tfstate-329930151578"
   validation {
     condition     = can(regex("^arn:aws:s3:::[a-z0-9.-]+$", var.state_bucket_arn))
     error_message = "Specify one exact existing state bucket."
@@ -77,7 +85,7 @@ resource "aws_iam_role" "deploy" {
         Principal = { Federated = "arn:aws:iam::${local.account}:oidc-provider/token.actions.githubusercontent.com" }
         Condition = { StringEquals = {
           "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
-          "token.actions.githubusercontent.com:sub" = "repo:tesserix/aws-foundation:environment:production"
+          "token.actions.githubusercontent.com:sub" = "repo:tesserix@263674381/aws-foundation@1487723365:environment:production"
         } }
       }] : []
     )
@@ -125,6 +133,9 @@ resource "aws_iam_role_policy" "deploy" {
       },
       {
         Sid = "StateReadWrite", Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject"], Resource = "${var.state_bucket_arn}/shared/agentgateway/*"
+      },
+      {
+        Sid = "ReadSharedProductionContract", Effect = "Allow", Action = "ssm:GetParameter", Resource = "arn:aws:ssm:ap-south-1:${local.account}:parameter/platform/waf/cloudfront-web-acl-arn"
       },
       {
         Sid = "StateLocksOnly", Effect = "Allow", Action = "s3:DeleteObject", Resource = "${var.state_bucket_arn}/shared/agentgateway/*.tflock"

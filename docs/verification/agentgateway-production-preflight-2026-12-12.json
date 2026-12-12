@@ -1,0 +1,19 @@
+{
+  "account": "838547582458",
+  "aws_region": "ap-southeast-2",
+  "gcp_project": "tesseracthub-480811",
+  "gcp_account": "unidevidp@gmail.com",
+  "auth_mode": "member",
+  "vertex_location": "australia-southeast1",
+  "checks": {
+    "aws_production_identity": true,
+    "approved_source_identity": false,
+    "dedicated_deployment_role": false,
+    "sydney_gateway_read_access": false,
+    "foundation_state_bucket_read": false,
+    "gcp_project_read_access": true,
+    "gcp_federation_read_access": true
+  },
+  "ready_for_authenticated_plan": false,
+  "production_approval": "required separately for the reviewed plans"
+}

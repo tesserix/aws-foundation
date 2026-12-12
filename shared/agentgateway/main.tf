@@ -317,7 +317,7 @@ resource "aws_cloudfront_distribution" "gateway" {
   is_ipv6_enabled = true
   comment         = "Shared production managed model gateway; no response caching"
   aliases         = var.enable_domain ? ["agentgateway.tesserix.app"] : []
-  web_acl_id      = var.web_acl_arn
+  web_acl_id      = local.shared_cloudfront_waf_arn
   origin {
     origin_id   = "managed-gateway"
     domain_name = split("/", aws_bedrockagentcore_gateway.production.gateway_url)[2]
@@ -349,7 +349,7 @@ resource "aws_cloudfront_distribution" "gateway" {
   }
   lifecycle {
     precondition {
-      condition     = !var.enable_domain || (var.certificate_arn != null && var.web_acl_arn != null)
+      condition     = !var.enable_domain || (var.certificate_arn != null && local.shared_cloudfront_waf_arn != null)
       error_message = "Domain activation requires a validated us-east-1 ACM certificate and a CloudFront WAF. DNS cutover is separate."
     }
   }
