@@ -1,0 +1,124 @@
+# Account security baseline
+
+This foundation-owned stack adds account-wide S3 public-access blocking, base
+GuardDuty, an ACCOUNT external Access Analyzer, encrypted security notifications,
+and a monthly GuardDuty cost alert. It does not change application credentials,
+rotate keys, migrate databases, delete resources, or grant runtime applications
+new permissions.
+
+| Stage | Account | Region | Root |
+| --- | --- | --- | --- |
+| Development | 737498657979 | ap-south-1 | development |
+| Production | 838547582458 | ap-south-1 | production |
+| Platform (prepared; confirm rollout target) | 916521377677 | ap-south-1 | platform |
+
+The existing organization definition lists these three member accounts. Management
+329930151578 is separate. The owner authorized rollout on 2026-12-13; confirming the
+third target and obtaining working deployment credentials remain operational gates.
+The configured production/management Admin SSO profiles currently return “No access.”
+Do not attempt to elevate or circumvent that authentication boundary.
+
+## Controls and notification flow
+
+All four S3 account public-access protections are enabled. Existing private
+CloudFront OAC delivery remains supported. Resources protecting public access,
+GuardDuty and Access Analyzer use Terraform prevent_destroy.
+
+Only base GuardDuty analysis is enabled. S3 data-event, EKS audit/runtime, generic
+runtime, EBS malware, RDS login and Lambda network protections are explicitly
+DISABLED to prevent optional features being enabled by AWS defaults. This is an
+intentional coverage/cost choice, not comprehensive detection of every workload.
+
+```mermaid
+flowchart LR
+  G[GuardDuty severity >= 4] --> E[Account-scoped EventBridge rule]
+  A[Active Access Analyzer finding] --> E
+  E -->|metadata only| L[Private Lambda notifier]
+  L --> S[SNS with AWS managed KMS encryption]
+  S --> M[Confirmed monitored email recipients]
+  L -->|delivery failure| Q[Encrypted failure queue, 14 days]
+```
+
+The Lambda has no function URL. Its resource permissions admit only the named
+account's exact EventBridge rules. Its role can publish to only the security SNS
+topic, write its own logs, send failures to its own queue, and use only the SNS
+managed KMS key through SNS in this account. No general credential/data access is
+granted. The topic requires TLS and does not grant public or cross-account publish.
+
+EventBridge strips findings to account, region, event ID/time, finding ID and the
+relevant type/severity/status fields before invoking Lambda. The notifier also
+validates account/source/region, reconstructs its output from those metadata fields,
+and returns sanitized dependency errors. Finding payloads, resources, descriptions,
+user principals and network details are not forwarded or stored in the failure queue.
+Execution has a 15-second deadline, concurrency two and bounded SDK/async retries.
+
+Pass the owner-supplied monitored addresses using `TF_VAR_alert_recipients` (a JSON
+array), not a committed variable file. The variable is sensitive. Each recipient
+must confirm its SNS subscription. Publication success does not prove inbox delivery;
+confirm every subscription and verify a clearly identified synthetic notification.
+
+## Cost
+
+Official Mumbai price file, retrieved 2026-12-13 (published 2026-10-30):
+https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonGuardDuty/current/ap-south-1/index.json
+
+Base analysis is USD 0.0000044 per CloudTrail event (USD 4.40/million), plus USD 1.10
+per GB for the first 500 GB/month of network/DNS analysis. For example, one million
+events plus one GB per account would be USD 16.50/month across three accounts,
+excluding taxes, free trials, messaging, KMS request, Lambda, queue, log and state
+charges. This scenario is not measured account usage or a guaranteed forecast.
+S3 public-access blocking and standard external Access Analyzer have no additional
+service fee. No customer-managed KMS key or continuously running compute is added.
+
+A USD 10/month GuardDuty budget **per account** emails all recipients at 80% actual
+spend and 100% forecast spend. Budgets are delayed notifications, not a hard spending
+cap, and do not automatically disable security monitoring. Review GuardDuty usage
+statistics after activation and billing after trial expiry. Existing organization
+cost controls remain unchanged.
+
+## State, review and rollout
+
+Development uses the established foundation development bucket and KMS key, with
+a new `security/development/terraform.tfstate` key. Production and platform use
+separate state keys; initialize them with the verified foundation state bucket.
+Do not apply from scratch local state. Each provider has an exact account allowlist.
+
+1. Verify STS identity/account and Mumbai region immediately before planning.
+2. Inventory **all** buckets, including other products, for public policies and
+   AllUsers/AuthenticatedUsers ACLs. The 2026-12-13 read-only inventory found no
+   public policies or public ACLs across all 11 development and 8 production
+   buckets. Platform is not yet inspected. This does not verify every consumer.
+3. Recheck for existing GuardDuty detectors, Access Analyzers and same-named
+   security resources. Import an existing control instead of creating a duplicate.
+4. Run the affected checks, commit the exact source, and prepare a saved plan.
+   Review resource addresses/actions privately; reject any deletion/replacement
+   or unrelated product change. Plans/state contain recipient contact information.
+5. Apply only the reviewed plan using an authorized deployment identity. Production
+   rollout was requested by the owner; existing GitHub environment gates still apply.
+6. Verify detector status, all optional features disabled, analyzer status, account
+   S3 block, notifier/topic/failure queue IAM and recipient confirmations. Verify
+   application/CDN health and metadata-only test delivery; inspect failed invocation
+   metrics and the failure queue. Do not mark monitoring operational with pending
+   email subscriptions or an untested target.
+
+This is a Mumbai baseline. It does not assert coverage of every AWS region, root
+MFA or identity-provider MFA. Identity Center and centrally removed root credentials
+must be checked by their authorized organization administrator. Application-specific
+IAM/SSM credential-writer isolation and the older Mark8ly redirect bucket's missing
+bucket-level block remain owned by the Mark8ly security release.
+
+## Checks
+
+```sh
+node --test modules/account-security/tests/*.test.mjs
+terraform -chdir=modules/account-security init -backend=false -input=false -lockfile=readonly
+terraform -chdir=modules/account-security validate
+terraform -chdir=modules/account-security test
+terraform fmt -check -recursive modules/account-security security
+# Repeat init -backend=false and validate for security/{development,production,platform}.
+```
+
+The five Terraform safety cases use a mocked AWS provider, including one mocked
+apply to resolve computed ARNs. No test accesses AWS or claims deployed acceptance.
+Three Node tests cover safe metadata delivery, foreign-origin rejection and sanitized
+failure behavior. CI runs these checks without AWS credentials or write permissions.
