@@ -256,9 +256,11 @@ resource "aws_lambda_function" "function" {
       FILES_CDN_DOMAIN         = aws_cloudfront_distribution.files[0].domain_name
       FILES_CDN_KEY_ID         = aws_cloudfront_public_key.files[0].id
       FILES_CDN_KEY_SECRET_ARN = aws_secretsmanager_secret.files_cdn_key[0].arn
+      } : {}, each.key == "api" && var.enable_calendar ? {
+      CALENDAR_SECRET_ARN = aws_secretsmanager_secret.google_oauth.arn
     } : {})
   }
-  depends_on = [aws_iam_role_policy.lambda, aws_cloudwatch_log_group.lambda]
+  depends_on = [aws_iam_role_policy.lambda, aws_cloudwatch_log_group.lambda, aws_iam_role_policy.calendar]
 }
 resource "aws_apigatewayv2_api" "api" {
   count                        = var.enable_api ? 1 : 0

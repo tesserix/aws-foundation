@@ -97,8 +97,13 @@ resource "aws_lambda_function" "delivery" {
     subnet_ids         = [for s in aws_subnet.private : s.id]
     security_group_ids = [aws_security_group.runtime.id]
   }
-  environment { variables = { DATABASE_SECRET_ARN = aws_secretsmanager_secret.worker.arn, TOPIC_ARN = aws_sns_topic.events.arn, EMAIL_PROVIDER = var.email_provider, EMAIL_SECRET_ARN = aws_secretsmanager_secret.email.arn } }
-  depends_on = [aws_iam_role_policy.workflow_base, aws_iam_role_policy.delivery]
+  environment {
+    variables = merge({ DATABASE_SECRET_ARN = aws_secretsmanager_secret.worker.arn, TOPIC_ARN = aws_sns_topic.events.arn, EMAIL_PROVIDER = var.email_provider, EMAIL_SECRET_ARN = aws_secretsmanager_secret.email.arn }, var.enable_calendar ? {
+      CALENDAR_SECRET_ARN = aws_secretsmanager_secret.google_oauth.arn
+      BASE_URL            = "https://${local.domain}"
+    } : {})
+  }
+  depends_on = [aws_iam_role_policy.workflow_base, aws_iam_role_policy.delivery, aws_iam_role_policy.calendar]
 }
 resource "aws_iam_role" "state_machine" {
   name               = "${local.name}-workflow"

@@ -58,6 +58,7 @@ override_resource {
 variables {
   artifact_directory = "tests/fixtures"
   enable_api         = false
+  enable_calendar    = false
   google_enabled     = false
 }
 run "private_pilot" {
@@ -180,5 +181,25 @@ run "files_cdn_serves_only_signed_reads_from_the_private_bucket" {
   assert {
     condition     = aws_lambda_function.function["api"].environment[0].variables.FILES_CDN_DOMAIN == "d111111abcdef8.cloudfront.net" && aws_lambda_function.function["api"].environment[0].variables.FILES_CDN_KEY_ID != "" && aws_lambda_function.function["api"].environment[0].variables.FILES_CDN_KEY_SECRET_ARN != ""
     error_message = "The API must receive all three CDN settings together."
+  }
+}
+
+run "calendar_disabled_has_no_new_access" {
+  command = plan
+  assert {
+    condition     = length(aws_iam_role_policy.calendar) == 0 && !contains(keys(aws_lambda_function.function["api"].environment[0].variables), "CALENDAR_SECRET_ARN") && !contains(keys(aws_lambda_function.delivery.environment[0].variables), "CALENDAR_SECRET_ARN")
+    error_message = "Calendar stays unavailable until migration and provider configuration are ready."
+  }
+}
+run "calendar_enabled_preserves_existing_delivery_and_limits_secret_reads" {
+  command = apply
+  variables { enable_calendar = true }
+  assert {
+    condition     = toset(keys(aws_iam_role_policy.calendar)) == toset(["api", "delivery"]) && alltrue([for policy in aws_iam_role_policy.calendar : jsondecode(policy.policy).Statement[0].Action == ["secretsmanager:GetSecretValue"] && jsondecode(policy.policy).Statement[0].Resource == aws_secretsmanager_secret.google_oauth.arn])
+    error_message = "Only API and delivery receive read access to the exact existing Google credential secret."
+  }
+  assert {
+    condition     = aws_lambda_function.function["api"].environment[0].variables.CALENDAR_SECRET_ARN == aws_secretsmanager_secret.google_oauth.arn && aws_lambda_function.delivery.environment[0].variables.CALENDAR_SECRET_ARN == aws_secretsmanager_secret.google_oauth.arn && aws_lambda_function.delivery.environment[0].variables.BASE_URL == "https://co-parenting-dev.tesserix.app" && aws_lambda_function.delivery.environment[0].variables.EMAIL_SECRET_ARN == aws_secretsmanager_secret.email.arn && !contains(keys(aws_lambda_function.function["migrate"].environment[0].variables), "CALENDAR_SECRET_ARN")
+    error_message = "Wire both calendar runtimes, preserve email and exclude the migrator."
   }
 }
