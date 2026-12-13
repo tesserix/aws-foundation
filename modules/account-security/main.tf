@@ -1,3 +1,9 @@
+variable "enable_metered_monitoring" {
+  type        = bool
+  default     = false
+  description = "Opt in only after the owner approves usage-based GuardDuty and automatic notification costs."
+}
+
 resource "aws_s3_account_public_access_block" "this" {
   block_public_acls       = true
   ignore_public_acls      = true
@@ -8,7 +14,7 @@ resource "aws_s3_account_public_access_block" "this" {
 }
 
 resource "aws_guardduty_detector" "this" {
-  enable                       = true
+  enable                       = var.enable_metered_monitoring
   finding_publishing_frequency = "FIFTEEN_MINUTES"
 
   lifecycle { prevent_destroy = true }

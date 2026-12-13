@@ -35,8 +35,8 @@ run "account_security_enforces_private_storage_and_detects_threats" {
     error_message = "All four account-wide S3 public access safeguards must be enabled."
   }
   assert {
-    condition     = aws_guardduty_detector.this.enable && aws_guardduty_detector.this.finding_publishing_frequency == "FIFTEEN_MINUTES"
-    error_message = "Threat detection must be active and publish findings promptly."
+    condition     = aws_guardduty_detector.this.enable == var.enable_metered_monitoring && aws_guardduty_detector.this.finding_publishing_frequency == "FIFTEEN_MINUTES"
+    error_message = "Threat detection must follow the owner's explicit metered-monitoring opt-in."
   }
   assert {
     condition     = aws_accessanalyzer_analyzer.this.type == "ACCOUNT"
@@ -88,4 +88,26 @@ run "invalid_alert_recipients_are_rejected" {
   command = plan
   variables { alert_recipients = ["not-an-email"] }
   expect_failures = [var.alert_recipients]
+}
+
+run "metered_monitoring_is_disabled_unless_explicitly_opted_in" {
+  command = plan
+  assert {
+    condition = !aws_guardduty_detector.this.enable && alltrue([for rule in aws_cloudwatch_event_rule.finding : rule.state == "DISABLED"])
+    error_message = "Keep the paid detector and automatic email rules disabled under the owner's cost constraint."
+  }
+}
+
+run "SNS_resource_policy_uses_supported_actions" {
+  command = apply
+  assert {
+    condition = alltrue([for action in flatten([for statement in jsondecode(aws_sns_topic_policy.alerts.policy).Statement : statement.Action]) : contains([
+      "sns:Publish", "sns:Subscribe", "sns:GetTopicAttributes", "sns:SetTopicAttributes", "sns:AddPermission", "sns:RemovePermission", "sns:DeleteTopic", "sns:ListSubscriptionsByTopic",
+    ], action)])
+    error_message = "SNS policies must use supported explicit actions instead of the rejected service wildcard."
+  }
+  assert {
+    condition = aws_lambda_function.alerts.environment[0].variables["NOTIFICATIONS_ENABLED"] == "false"
+    error_message = "Queued notifications must also be paused in the Lambda runtime."
+  }
 }

@@ -1,8 +1,9 @@
 # Account security baseline
 
-This foundation-owned stack adds account-wide S3 public-access blocking, base
-GuardDuty, an ACCOUNT external Access Analyzer, encrypted security notifications,
-and a monthly GuardDuty cost alert. It does not change application credentials,
+This foundation-owned stack adds account-wide S3 public-access blocking and an
+ACCOUNT external Access Analyzer. Metered GuardDuty and automatic notifications
+are disabled by default under the owner's 2026-12-13 cost instruction. Existing
+notification infrastructure is retained, not deleted. It does not change application credentials,
 rotate keys, migrate databases, delete resources, or grant runtime applications
 new permissions.
 
@@ -24,7 +25,9 @@ All four S3 account public-access protections are enabled. Existing private
 CloudFront OAC delivery remains supported. Resources protecting public access,
 GuardDuty and Access Analyzer use Terraform prevent_destroy.
 
-Only base GuardDuty analysis is enabled. S3 data-event, EKS audit/runtime, generic
+GuardDuty analysis is disabled by default (`enable_metered_monitoring = false`).
+The owner explicitly approved disabling the new development detector on 2026-12-13.
+If a separately approved paid rollout opts in, only base analysis is intended. S3 data-event, EKS audit/runtime, generic
 runtime, EBS malware, RDS login and Lambda network protections are explicitly
 DISABLED to prevent optional features being enabled by AWS defaults. This is an
 intentional coverage/cost choice, not comprehensive detection of every workload.
@@ -51,13 +54,27 @@ validates account/source/region, reconstructs its output from those metadata fie
 and returns sanitized dependency errors. Finding payloads, resources, descriptions,
 user principals and network details are not forwarded or stored in the failure queue.
 Execution has a 15-second deadline, concurrency two and bounded SDK/async retries.
+Automatic finding rules are DISABLED in the default cost-conscious configuration.
+The runtime also returns immediately when NOTIFICATIONS_ENABLED is not true, so
+queued events cannot continue sending emails after the pause. No DynamoDB table
+or scheduled email digest is provisioned. New deduplication/digest work was paused
+before deployment to respect the no-additional-spend instruction.
 
 Pass the owner-supplied monitored addresses using `TF_VAR_alert_recipients` (a JSON
-array), not a committed variable file. The variable is sensitive. Each recipient
-must confirm its SNS subscription. Publication success does not prove inbox delivery;
+array), not a committed variable file. The variable is sensitive. If metered notification delivery is separately approved and enabled, each recipient
+must confirm its SNS subscription. Delivery is currently paused; findings remain
+available in the Access Analyzer console. Publication success does not prove inbox delivery;
 confirm every subscription and verify a clearly identified synthetic notification.
 
 ## Cost
+
+The current default prevents GuardDuty analysis and automatic finding emails; S3
+account blocking and standard external Access Analyzer have no added service fee.
+This does not erase past AWS usage or guarantee an unchanged total account bill.
+Retained idle resources have no new execution; previously written logs remain
+subject to their existing retention and AWS billing allowances. No further paid
+security service is authorized by the current owner instruction.
+
 
 Official Mumbai price file, retrieved 2026-12-13 (published 2026-10-30):
 https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonGuardDuty/current/ap-south-1/index.json
@@ -118,7 +135,24 @@ terraform fmt -check -recursive modules/account-security security
 # Repeat init -backend=false and validate for security/{development,production,platform}.
 ```
 
-The five Terraform safety cases use a mocked AWS provider, including one mocked
-apply to resolve computed ARNs. No test accesses AWS or claims deployed acceptance.
-Three Node tests cover safe metadata delivery, foreign-origin rejection and sanitized
+The seven Terraform safety cases use a mocked AWS provider, including one mocked
+apply to resolve computed ARNs. No test accesses AWS or claims deployed acceptance. The added default-off test
+protects the cost constraint; the runtime pause test prevents queued email spam.
+Four Node tests cover safe metadata delivery, foreign-origin rejection and sanitized
 failure behavior. CI runs these checks without AWS credentials or write permissions.
+
+## Development cost rollback and notification pause
+
+The first development apply created the free controls, detector and notification
+resources but SNS rejected its topic policy's `sns:*` action. No resource was
+deleted. This fix replaces the rejected wildcard with supported explicit actions.
+The owner then expressly approved: "disable the new development GuardDuty
+detector; keep free controls". The saved rollback plan must contain no deletions,
+retain the S3 block/analyzer and disable the detector plus finding-email rules.
+
+The first Access Analyzer scan surfaced 15 active findings: seven public Lambda
+endpoints and eight IAM trusts. Finding bb7a9e8c-6ba1-4358-8ca6-1ba39c0157ea is the
+OrganizationAccountAccessRole trust to management 329930151578, isPublic=false.
+These are permission findings, not proof of intrusion. Public application origins
+still require application-specific guard verification. No finding was archived or
+automatically declared harmless to reduce email volume.

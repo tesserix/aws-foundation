@@ -1,6 +1,16 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createNotifier} from '../alerts.mjs';
+import {createNotifier, handler} from '../alerts.mjs';
+
+test('paused notifications do not load a publisher or send queued emails', async t => {
+  const previous = process.env.NOTIFICATIONS_ENABLED;
+  process.env.NOTIFICATIONS_ENABLED = 'false';
+  t.after(() => {
+    if (previous === undefined) delete process.env.NOTIFICATIONS_ENABLED;
+    else process.env.NOTIFICATIONS_ENABLED = previous;
+  });
+  assert.deepEqual(await handler({source: 'aws.access-analyzer'}), {status: 'notifications-paused'});
+});
 
 test('security email contains finding metadata and never raw finding payloads', async () => {
   const published = [];

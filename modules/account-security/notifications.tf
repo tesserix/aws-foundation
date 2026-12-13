@@ -82,7 +82,7 @@ resource "aws_sns_topic_policy" "alerts" {
   arn = aws_sns_topic.alerts.arn
   policy = jsonencode({ Version = "2012-10-17", Statement = [
     { Effect = "Allow", Principal = { AWS = aws_iam_role.alerts.arn }, Action = "sns:Publish", Resource = aws_sns_topic.alerts.arn },
-    { Effect = "Deny", Principal = "*", Action = "sns:*", Resource = aws_sns_topic.alerts.arn, Condition = { Bool = { "aws:SecureTransport" = "false" } } },
+    { Effect = "Deny", Principal = "*", Action = ["sns:Publish", "sns:Subscribe", "sns:GetTopicAttributes", "sns:SetTopicAttributes", "sns:AddPermission", "sns:RemovePermission", "sns:DeleteTopic", "sns:ListSubscriptionsByTopic"], Resource = aws_sns_topic.alerts.arn, Condition = { Bool = { "aws:SecureTransport" = "false" } } },
   ] })
 }
 
@@ -103,7 +103,7 @@ resource "aws_lambda_function" "alerts" {
   memory_size                    = 128
   timeout                        = 15
   reserved_concurrent_executions = 2
-  environment { variables = { TOPIC_ARN = aws_sns_topic.alerts.arn, ACCOUNT_ID = local.account_id } }
+  environment { variables = { TOPIC_ARN = aws_sns_topic.alerts.arn, ACCOUNT_ID = local.account_id, NOTIFICATIONS_ENABLED = tostring(var.enable_metered_monitoring) } }
   depends_on = [aws_iam_role_policy.alerts, aws_cloudwatch_log_group.alerts]
 }
 
@@ -120,6 +120,7 @@ resource "aws_cloudwatch_event_rule" "finding" {
   for_each      = local.finding_rules
   name          = "account-security-${each.key}"
   event_pattern = each.value.pattern
+  state         = var.enable_metered_monitoring ? "ENABLED" : "DISABLED"
 }
 
 resource "aws_lambda_permission" "finding" {

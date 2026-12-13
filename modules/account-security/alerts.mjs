@@ -23,6 +23,7 @@ export function createNotifier(publish, {topicArn, accountId}) {
 }
 
 export async function handler(event) {
+  if (process.env.NOTIFICATIONS_ENABLED !== 'true') return {status: 'notifications-paused'};
   const {SNSClient, PublishCommand} = await import('@aws-sdk/client-sns');
   const client = new SNSClient({region: 'ap-south-1', maxAttempts: 2});
   const notify = createNotifier(
