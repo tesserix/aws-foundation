@@ -7,8 +7,20 @@
         "androidKeyRestrictions": {
           "allowedApplications": [
             {
-              "packageName": "app.tesserix.coparenting",
-              "sha1Fingerprint": "3ADAF9964E8CB06538131AECE270D11942650E5E"
+              "sha1Fingerprint": "3adaf9964e8cb06538131aece270d11942650e5e",
+              "packageName": "app.tesserix.coparenting"
+            },
+            {
+              "sha1Fingerprint": "a1cdd4b6ddac2e0997afa469a61a3d7b5af20f14",
+              "packageName": "app.tesserix.coparenting"
+            },
+            {
+              "sha1Fingerprint": "4db0bd85a3b3e006f73243ee771f58be5b45336f",
+              "packageName": "app.tesserix.coparenting"
+            },
+            {
+              "sha1Fingerprint": "5d3b99fa522498b2162cc7ec5e407b9f088841c8",
+              "packageName": "app.tesserix.coparenting"
             }
           ]
         },
