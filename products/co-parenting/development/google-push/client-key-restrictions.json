@@ -1,0 +1,41 @@
+{
+  "projectId": "co-parenting-517401",
+  "keys": [
+    {
+      "name": "projects/185081039449/locations/global/keys/e78773e5-d92f-4d2c-99b2-90faf69c8c3d",
+      "restrictions": {
+        "androidKeyRestrictions": {
+          "allowedApplications": [
+            {
+              "packageName": "app.tesserix.coparenting",
+              "sha1Fingerprint": "3ADAF9964E8CB06538131AECE270D11942650E5E"
+            }
+          ]
+        },
+        "apiTargets": [
+          {
+            "service": "firebaseinstallations.googleapis.com"
+          },
+          {
+            "service": "fcmregistrations.googleapis.com"
+          }
+        ]
+      }
+    },
+    {
+      "name": "projects/185081039449/locations/global/keys/9f85dc0a-79b5-4763-8322-76d2a0a8d1a5",
+      "restrictions": {
+        "browserKeyRestrictions": {
+          "allowedReferrers": [
+            "https://co-parenting-dev.tesserix.app/*"
+          ]
+        },
+        "apiTargets": [
+          {
+            "service": "firebaseinstallations.googleapis.com"
+          }
+        ]
+      }
+    }
+  ]
+}
