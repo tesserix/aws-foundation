@@ -32,3 +32,12 @@ test('security account allowlists match the owning organization account inventor
     assert.ok(read(`security/${stage}/main.tf`).includes(`allowed_account_ids = ["${account}"]`), stage);
   }
 });
+
+test('provider locks include multiple authenticated platform package hashes for macOS development and Linux CI', () => {
+  for (const stack of ['modules/account-security', 'modules/free-account-security', 'security/development', 'security/production', 'security/platform']) {
+    const lock = read(`${stack}/.terraform.lock.hcl`);
+    const providers = [...lock.matchAll(/provider\s+"([^"]+)"\s*\{([\s\S]*?)\n\}/g)];
+    assert.ok(providers.length > 0, stack);
+    for (const [, provider, body] of providers) assert.ok((body.match(/"h1:/g) ?? []).length >= 2, `${stack}: ${provider} lacks an additional platform's package hash`);
+  }
+});

@@ -174,3 +174,25 @@ development has been applied. Production/platform must not be reported as deploy
 until the corresponding write identity and target have been verified and the
 free-only plan applied. The separate organization management account is not silently
 added as an application-account target.
+
+## Reproducible developer and hosted-CI provider verification
+
+The initial Linux CI run found that macOS-only `h1` package hashes did not validate
+Linux's unpacked cached providers under a read-only lock. Generate authenticated
+package hashes for both platforms; do not disable checksum verification or the
+read-only lockfile check:
+
+```sh
+terraform -chdir=STACK providers lock -platform=darwin_arm64 -platform=linux_amd64
+```
+
+Apply this to both security modules and all three roots whenever their provider
+requirements change. Package versions remain pinned; the extra hashes are retrieved
+from HashiCorp-signed releases. The repository policy guard requires additional
+platform hashes so this failure is caught before publishing.
+
+The owner authorized temporary public visibility for foundation CI, followed by
+restoring the repository to private. That does not retract copies made while public.
+During any public window, require approval for all external fork contributors before
+enabling Actions. Mark8ly is already public and uses that stricter approval policy.
+No billing/spending limit is increased by this procedure.
