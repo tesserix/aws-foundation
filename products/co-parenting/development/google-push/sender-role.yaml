@@ -1,0 +1,6 @@
+title: Common Ground push sender
+description: Send Android FCM messages for the Common Ground development app.
+stage: GA
+includedPermissions:
+  - cloudmessaging.messages.create
+  - resourcemanager.projects.get
