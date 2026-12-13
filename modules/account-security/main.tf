@@ -4,25 +4,22 @@ variable "enable_metered_monitoring" {
   description = "Opt in only after the owner approves usage-based GuardDuty and automatic notification costs."
 }
 
-resource "aws_s3_account_public_access_block" "this" {
-  block_public_acls       = true
-  ignore_public_acls      = true
-  block_public_policy     = true
-  restrict_public_buckets = true
+module "free_controls" {
+  source = "../free-account-security"
+}
 
-  lifecycle { prevent_destroy = true }
+moved {
+  from = aws_s3_account_public_access_block.this
+  to   = module.free_controls.aws_s3_account_public_access_block.this
+}
+moved {
+  from = aws_accessanalyzer_analyzer.this
+  to   = module.free_controls.aws_accessanalyzer_analyzer.this
 }
 
 resource "aws_guardduty_detector" "this" {
   enable                       = var.enable_metered_monitoring
   finding_publishing_frequency = "FIFTEEN_MINUTES"
-
-  lifecycle { prevent_destroy = true }
-}
-
-resource "aws_accessanalyzer_analyzer" "this" {
-  analyzer_name = "account-external-access"
-  type          = "ACCOUNT"
 
   lifecycle { prevent_destroy = true }
 }

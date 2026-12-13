@@ -26,12 +26,7 @@ variables {
 run "account_security_enforces_private_storage_and_detects_threats" {
   command = plan
   assert {
-    condition = (
-      aws_s3_account_public_access_block.this.block_public_acls &&
-      aws_s3_account_public_access_block.this.ignore_public_acls &&
-      aws_s3_account_public_access_block.this.block_public_policy &&
-      aws_s3_account_public_access_block.this.restrict_public_buckets
-    )
+    condition     = module.free_controls.public_access_block_enforced
     error_message = "All four account-wide S3 public access safeguards must be enabled."
   }
   assert {
@@ -39,7 +34,7 @@ run "account_security_enforces_private_storage_and_detects_threats" {
     error_message = "Threat detection must follow the owner's explicit metered-monitoring opt-in."
   }
   assert {
-    condition     = aws_accessanalyzer_analyzer.this.type == "ACCOUNT"
+    condition     = module.free_controls.analyzer_type == "ACCOUNT"
     error_message = "Detect resource policies granting public or cross-account access."
   }
 }
@@ -93,7 +88,7 @@ run "invalid_alert_recipients_are_rejected" {
 run "metered_monitoring_is_disabled_unless_explicitly_opted_in" {
   command = plan
   assert {
-    condition = !aws_guardduty_detector.this.enable && alltrue([for rule in aws_cloudwatch_event_rule.finding : rule.state == "DISABLED"])
+    condition     = !aws_guardduty_detector.this.enable && alltrue([for rule in aws_cloudwatch_event_rule.finding : rule.state == "DISABLED"])
     error_message = "Keep the paid detector and automatic email rules disabled under the owner's cost constraint."
   }
 }
@@ -107,7 +102,15 @@ run "SNS_resource_policy_uses_supported_actions" {
     error_message = "SNS policies must use supported explicit actions instead of the rejected service wildcard."
   }
   assert {
-    condition = aws_lambda_function.alerts.environment[0].variables["NOTIFICATIONS_ENABLED"] == "false"
+    condition     = aws_lambda_function.alerts.environment[0].variables["NOTIFICATIONS_ENABLED"] == "false"
     error_message = "Queued notifications must also be paused in the Lambda runtime."
+  }
+}
+
+run "SNS_statements_have_unique_nonempty_IDs_required_by_the_service" {
+  command = apply
+  assert {
+    condition     = length(distinct([for statement in jsondecode(aws_sns_topic_policy.alerts.policy).Statement : try(statement.Sid, "")])) == length(jsondecode(aws_sns_topic_policy.alerts.policy).Statement) && alltrue([for statement in jsondecode(aws_sns_topic_policy.alerts.policy).Statement : try(length(statement.Sid) > 0, false)])
+    error_message = "SNS rejects multiple policy statements without unique nonempty Sid fields."
   }
 }

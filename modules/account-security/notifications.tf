@@ -81,8 +81,8 @@ resource "aws_iam_role_policy" "alerts" {
 resource "aws_sns_topic_policy" "alerts" {
   arn = aws_sns_topic.alerts.arn
   policy = jsonencode({ Version = "2012-10-17", Statement = [
-    { Effect = "Allow", Principal = { AWS = aws_iam_role.alerts.arn }, Action = "sns:Publish", Resource = aws_sns_topic.alerts.arn },
-    { Effect = "Deny", Principal = "*", Action = ["sns:Publish", "sns:Subscribe", "sns:GetTopicAttributes", "sns:SetTopicAttributes", "sns:AddPermission", "sns:RemovePermission", "sns:DeleteTopic", "sns:ListSubscriptionsByTopic"], Resource = aws_sns_topic.alerts.arn, Condition = { Bool = { "aws:SecureTransport" = "false" } } },
+    { Sid = "AllowSecurityNotifierPublish", Effect = "Allow", Principal = { AWS = aws_iam_role.alerts.arn }, Action = "sns:Publish", Resource = aws_sns_topic.alerts.arn },
+    { Sid = "DenyInsecureTransport", Effect = "Deny", Principal = "*", Action = ["sns:Publish", "sns:Subscribe", "sns:GetTopicAttributes", "sns:SetTopicAttributes", "sns:AddPermission", "sns:RemovePermission", "sns:DeleteTopic", "sns:ListSubscriptionsByTopic"], Resource = aws_sns_topic.alerts.arn, Condition = { Bool = { "aws:SecureTransport" = "false" } } },
   ] })
 }
 

@@ -20,11 +20,5 @@ provider "aws" {
 }
 
 module "account_security" {
-  source           = "../../modules/account-security"
-  alert_recipients = var.alert_recipients
-}
-
-variable "alert_recipients" {
-  type      = list(string)
-  sensitive = true
+  source = "../../modules/free-account-security"
 }

@@ -135,17 +135,17 @@ terraform fmt -check -recursive modules/account-security security
 # Repeat init -backend=false and validate for security/{development,production,platform}.
 ```
 
-The seven Terraform safety cases use a mocked AWS provider, including one mocked
+Eight legacy-monitoring safety cases and one shared-free-policy case use a mocked AWS provider, including one mocked
 apply to resolve computed ARNs. No test accesses AWS or claims deployed acceptance. The added default-off test
 protects the cost constraint; the runtime pause test prevents queued email spam.
-Four Node tests cover safe metadata delivery, foreign-origin rejection and sanitized
+Four notification tests and three repository policy guards cover safe metadata delivery, foreign-origin rejection and sanitized
 failure behavior. CI runs these checks without AWS credentials or write permissions.
 
 ## Development cost rollback and notification pause
 
 The first development apply created the free controls, detector and notification
-resources but SNS rejected its topic policy's `sns:*` action. No resource was
-deleted. This fix replaces the rejected wildcard with supported explicit actions.
+resources but SNS rejected its topic policy because its two statements lacked unique Sid fields. No resource was
+deleted. This fix assigns unique statement IDs and uses narrowly enumerated supported actions.
 The owner then expressly approved: "disable the new development GuardDuty
 detector; keep free controls". The saved rollback plan must contain no deletions,
 retain the S3 block/analyzer and disable the detector plus finding-email rules.
@@ -156,3 +156,21 @@ OrganizationAccountAccessRole trust to management 329930151578, isPublic=false.
 These are permission findings, not proof of intrusion. Public application origins
 still require application-specific guard verification. No finding was archived or
 automatically declared harmless to reduce email volume.
+
+## One shared free policy for every member account
+
+`modules/free-account-security` is the sole owner of the S3 public-access block
+and standard ACCOUNT external analyzer. Production and platform call it directly
+and therefore cannot create GuardDuty, email subscriptions, budgets, Lambda or
+DynamoDB resources. Development calls it through the existing account-security
+wrapper, retaining the already-created monitoring resources in a disabled state.
+Two Terraform moved blocks preserve the existing development S3/analyzer resources
+while consolidating their configuration; they do not replace or delete anything.
+The cost-control test prevents paid resources/hidden modules in the free policy.
+Account allowlists are checked against `accounts/main.tf`.
+
+All three **configured member accounts** use the same free policy in source. Only
+development has been applied. Production/platform must not be reported as deployed
+until the corresponding write identity and target have been verified and the
+free-only plan applied. The separate organization management account is not silently
+added as an application-account target.
