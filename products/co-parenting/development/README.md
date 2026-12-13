@@ -100,3 +100,29 @@ already issued reads expire within one minute and writes within five minutes.
 GitHub deployment trust uses the verified immutable owner/repository IDs
 `367607038` / `1491954692` and the exact `development` environment. Mutable-name
 subjects are not accepted. No static AWS access keys are used.
+
+## Calendar activation
+
+`enable_calendar` is enabled for development after the owner approved migration
+0014 and deployment on 14 December 2026. An explicit false value disables the
+runtime wiring. Migration 0014 is applied, Calendar API is enabled, and the
+owner-approved owned-event scope and callback were saved/read back in project
+`co-parenting-517401`, with the exact existing-client callback
+`https://co-parenting-dev.tesserix.app/calendar/callback`, and configured scope `https://www.googleapis.com/auth/calendar.events.owned`.
+Use the existing Google secret: preserve its downloaded `web` object and add an
+immutable root `vaultKey` (base64 32 random bytes); never rotate an initialized
+vault key or store its value in Terraform. The application accepts that nested
+Google format. No new paid secret, scheduler or service is provisioned.
+
+With `enable_calendar=true`, API/delivery receive only GetSecretValue on that
+exact secret; delivery also receives BASE_URL. Existing email, CDN and database
+configuration remains in place, and migrator/signup gain no Google-secret read.
+Review a fresh saved plan against the latest owning source/state; do not apply
+an older checkout that removes email/CDN settings. Tests use mocked providers
+and prove configuration only, not live provider or device delivery. The existing
+one-minute dispatch target processes calendar jobs without the app being open.
+
+Public sensitive-scope verification and individual-parent consent remain separate
+from runtime activation. No Google credential was rotated. The live saved plan
+applied 2 IAM additions and 2 Lambda configuration updates with no deletions;
+a subsequent plan matched configuration with no changes.
