@@ -1,0 +1,39 @@
+name: Account security checks
+on:
+  push:
+    paths: ["modules/account-security/**", "modules/free-account-security/**", "security/**", "scripts/account-security-policy.test.mjs", ".github/workflows/account-security.yml"]
+  pull_request:
+    paths: ["modules/account-security/**", "modules/free-account-security/**", "security/**", "scripts/account-security-policy.test.mjs", ".github/workflows/account-security.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        stack: [modules/free-account-security, modules/account-security, security/development, security/production, security/platform]
+    defaults:
+      run:
+        working-directory: ${{ matrix.stack }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd
+        with:
+          terraform_version: 1.15.5
+          terraform_wrapper: false
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -input=false -lockfile=readonly
+      - run: terraform validate -no-color
+      - run: terraform test -no-color
+  notifications:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "24"
+      - run: node --test modules/account-security/tests/*.test.mjs scripts/account-security-policy.test.mjs

@@ -1,0 +1,24 @@
+terraform {
+  required_version = ">= 1.11, < 2.0"
+  required_providers {
+    aws = { source = "hashicorp/aws", version = "~> 6.28" }
+  }
+  backend "s3" {
+    key          = "security/platform/terraform.tfstate"
+    region       = "ap-south-1"
+    encrypt      = true
+    use_lockfile = true
+  }
+}
+
+provider "aws" {
+  region              = "ap-south-1"
+  allowed_account_ids = ["916521377677"]
+  default_tags {
+    tags = { managed-by = "terraform", stack = "account-security", environment = "platform" }
+  }
+}
+
+module "account_security" {
+  source = "../../modules/free-account-security"
+}
