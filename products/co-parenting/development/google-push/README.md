@@ -37,3 +37,10 @@ The EAS FCM V1 adapter requires a Google service-account JSON credential rather
 than workload identity federation. This is a vendor constraint, isolated to the
 narrow dedicated sender role; rotation/revocation still needs named approval.
 The initial key was transferred directly in memory to EAS, never a local file.
+
+Play Console read-only review on 14 December 2026 confirmed that Play-served
+builds use separate existing app-signing certificates. The Android key policy
+therefore includes all three existing Play certificate fingerprints, alongside
+the direct-APK upload/signing certificate. All four entries use only the exact
+Co-Parenting package. No Play signing key was changed, reset or rotated. The
+updated API-key restriction was read back from Google before publication.
