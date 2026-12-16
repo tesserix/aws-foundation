@@ -7,8 +7,8 @@ override_data {
 run "only_selected_products" {
   command = plan
   assert {
-    condition     = toset(keys(aws_iam_role.runtime)) == toset(["mark8ly", "roamie", "helivanta"])
-    error_message = "Only the three selected dev products may have runtime controls; Co-parenting is excluded."
+    condition     = toset(keys(aws_iam_role.runtime)) == toset(["mark8ly", "roamie", "helivanta", "homechef"])
+    error_message = "Only selected dev products may have runtime controls; Co-parenting and the blog are excluded."
   }
 }
 
@@ -66,7 +66,7 @@ run "ecs_controls_cannot_touch_other_products" {
   assert {
     condition = alltrue(flatten([for product, policy in aws_iam_role_policy.runtime : [
       for statement in jsondecode(policy.policy).Statement : [
-        for arn in statement.Resource : startswith(arn, "arn:aws:ecs:ap-south-1:737498657979:service/${product}-development-")
+        for arn in statement.Resource : startswith(arn, "arn:aws:ecs:ap-south-1:737498657979:service/${product}-development-") || arn == "arn:aws:ecs:ap-south-1:737498657979:service/homechef-development/homechef-development" && product == "homechef"
       ] if statement.Sid == "OwnEcsServices"
     ]]))
     error_message = "ECS mutation must be limited to the exact owning product's dev services."

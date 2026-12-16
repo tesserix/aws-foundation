@@ -1,21 +1,23 @@
 # Product-owned development runtime controls
 
 The owner requested independent GitHub start/stop workflows for Mark8ly,
-Roamie and Helivanta, with a daily shutdown at 1 AM fixed AEST. Co-parenting
-is excluded. No automatic morning start was requested.
+Roamie, Helivanta and Home Chef, with shutdown from 1 AM Sydney time.
+Co-parenting, the blog and AWS foundation remain live and are excluded. No automatic morning start was requested.
 
 Each product owns `.github/workflows/dev-sleep.yml`,
 `infra/aws/dev-runtime.json`, its controller and tests. Identical small Node
 controllers live in the independent product repositories so no product needs
 cross-repository checkout permissions or a mutable remote script dependency.
 Their manifests identify the exact current dev targets; synchronize controller
-fixes across the three repositories when needed.
+fixes across the four repositories when needed.
 
-GitHub cron `0 15 * * *` requests shutdown at 1 AM AEST (UTC+10), which is
-2 AM Melbourne time during AEDT. GitHub delivery may be delayed or dropped;
-this is not an exact-time shutdown guarantee. Manual start/stop is available
-per product. A repository variable `DEV_AUTO_SHUTDOWN=false` disables its
-scheduled shutdown without disabling manual controls.
+GitHub cron `7 14-16 * * *` makes three attempts covering both Sydney UTC
+offsets. The controller permits scheduled stops only between 1 AM and 7 AM
+`Australia/Sydney`, including daylight saving, and skips delayed daytime runs.
+GitHub can delay or drop every attempt: this remains best-effort scheduling.
+Manual start/stop is available per product, with no automatic morning start.
+`DEV_AUTO_SHUTDOWN=false` pauses scheduled stops. Home Chef controls only its
+access Lambda and exact ECS service; it currently has no autoscaling target.
 
 ## Ownership and cost boundary
 
@@ -48,8 +50,8 @@ Account `737498657979`, region `ap-south-1`, SSO profile
 `tesserix-development`. The backend key is
 `shared/development/runtime-control.tfstate` in the existing shared state bucket.
 
-This root owns exactly three `github-development-runtime-<product>` IAM roles
-and their three inline policies. Each role trusts only its verified repository
+This root owns exactly four `github-development-runtime-<product>` IAM roles
+and their four inline policies. Each role trusts only its verified repository
 OIDC subject in the `development-runtime` environment. Roamie and Helivanta use
 GitHub's immutable repository-ID subject prefixes; Mark8ly uses its verified
 default name-based subject. Every role limits writes to its own dev targets and
@@ -60,7 +62,7 @@ ECS service and scalable-target ARNs are exact allowlists. Lambda controls also
 require the owning product and dev tags. No application-secret, RDS, networking,
 resource-deletion, IAM administration or deployment permission is granted.
 
-The three GitHub repositories have a separate `development-runtime` environment
+The four GitHub repositories have a separate `development-runtime` environment
 with a custom main-branch-only policy and no required reviewers or secrets.
 Existing development/production environments were not changed. This allows
 scheduled jobs while preventing feature-branch OIDC use of these roles.
@@ -134,3 +136,12 @@ four repositories; controller syntax checks and `git diff --check` passed.
 No hosted OIDC login or workflow stop/start has been claimed before publication.
 After publication, dispatch `status` first to verify OIDC, then use the product's
 workflow for the authorized runtime transition and review its summary.
+
+## December 16 late-run correction
+
+The December 16 Mark8ly scheduled run started at 07:19 UTC (18:19 Sydney),
+well outside the intended sleep time. Development was subsequently started
+again. The daytime guard is applied to all four controllers, with repeated
+nightly attempts and explicit co-parenting/blog exclusions. Roamie's exact
+scalable-target allowlist is updated to the current Media and ReminderWorker
+targets. IAM remains limited to development account `737498657979`, Mumbai.

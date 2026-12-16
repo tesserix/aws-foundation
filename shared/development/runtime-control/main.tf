@@ -40,7 +40,12 @@ locals {
     roamie = {
       subject  = "repo:tesserix@263674381/roamie@1387237581:environment:development-runtime"
       services = ["arn:aws:ecs:ap-south-1:737498657979:service/roamie-development-ClusterCluster-cdnsmxwn/Media", "arn:aws:ecs:ap-south-1:737498657979:service/roamie-development-ClusterCluster-cdnsmxwn/ReminderWorker"]
-      scaling  = ["arn:aws:application-autoscaling:ap-south-1:737498657979:scalable-target/0ec5fee2e213827244d1b07477b77f912460", "arn:aws:application-autoscaling:ap-south-1:737498657979:scalable-target/0ec51468017bf6914ba98eff719f411fa11b"]
+      scaling  = ["arn:aws:application-autoscaling:ap-south-1:737498657979:scalable-target/0ec540f3670b584b4141a21664d7750f2e82", "arn:aws:application-autoscaling:ap-south-1:737498657979:scalable-target/0ec5c0cdf7e71ddb45cb92ae4c9cbb92fdc9"]
+    }
+    homechef = {
+      subject  = "repo:tesserix/Home-Chef-App:environment:development-runtime"
+      services = ["arn:aws:ecs:ap-south-1:737498657979:service/homechef-development/homechef-development"]
+      scaling  = []
     }
     helivanta = {
       subject  = "repo:tesserix@263674381/helivanta@1305713243:environment:development-runtime"
@@ -113,6 +118,6 @@ resource "aws_iam_role_policy" "runtime" {
           Sid      = "OwnEcsScaling", Effect = "Allow", Action = ["application-autoscaling:RegisterScalableTarget"]
           Resource = each.value.scaling
         }
-    ] : statement if length(each.value.services) > 0])
+    ] : statement if length(each.value.services) > 0 && length(statement.Resource) > 0])
   })
 }
