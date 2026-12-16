@@ -1,13 +1,14 @@
 name: Development runtime IAM checks
 on:
   pull_request:
-    paths: ['shared/development/runtime-control/**', '.github/workflows/development-runtime-control.yml']
+    branches: [main]
   push:
-    paths: ['shared/development/runtime-control/**', '.github/workflows/development-runtime-control.yml']
+    branches: [main]
 permissions:
   contents: read
 jobs:
   verify:
+    name: Development runtime IAM gate
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
