@@ -1,4 +1,5 @@
 // ECS shares localhost between the policy gateway and this adapter.
+import { allowChatOrigin } from './cors.mjs';
 import { machine, audit, admin, capacity, guard } from './controls.mjs';
 import { manage, verifiedBrowser } from './management.mjs';
 import { consoleGet, record } from './console.mjs';
@@ -81,6 +82,15 @@ export function handler(
       if (!internal) eventLog.operation = browser ? 'playground' : 'chat';
       if (browser && req.headers.origin !== 'https://agentgateway.tesserix.app')
         return res.writeHead(403).end();
+      if (
+        !internal &&
+        req.url === '/v1/chat/completions' &&
+        ['OPTIONS', 'POST'].includes(req.method)
+      ) {
+        if (req.method === 'OPTIONS') eventLog.operation = 'preflight';
+        if (!(await allowChatOrigin(req, res, send))) return res.writeHead(403).end();
+        if (req.method === 'OPTIONS') return res.writeHead(204).end();
+      }
       const bearer = browser ? req.headers['x-amzn-oidc-accesstoken'] : req.headers.authorization;
       if (!browser && (req.method !== 'POST' || req.url !== '/v1/chat/completions'))
         return res.writeHead(404).end();
@@ -160,6 +170,8 @@ export function handler(
           signal: abort.signal,
           headers: {
             'content-type': 'application/json',
+            'x-platform-actor': eventLog.actor,
+            'x-request-id': eventLog.requestId,
             ...(browser
               ? { authorization: 'Bearer ' + bearer, 'x-platform-console': '1' }
               : { authorization: bearer }),

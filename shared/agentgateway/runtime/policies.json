@@ -1,0 +1,35 @@
+{
+  "cors": {
+    "allowOrigins": [
+      "https://agentgateway.tesserix.app",
+      "https://aregistry.tesserix.app",
+      "https://console.tesserix.app",
+      "https://tesserix.app",
+      "https://roamie.tesserix.app",
+      "https://dev-roamie-api.tesserix.app",
+      "https://roamie-api.tesserix.app",
+      "https://mark8ly.com",
+      "https://admin.mark8ly.com",
+      "https://dev.mark8ly.com",
+      "https://admin.dev.mark8ly.com",
+      "https://admin-uat.mark8ly.com",
+      "https://co-parenting-dev.tesserix.app",
+      "https://dev.helivanta.app",
+      "https://helivanta.app"
+    ],
+    "allowMethods": ["POST"],
+    "allowHeaders": ["Authorization", "Content-Type"],
+    "exposeHeaders": ["X-Request-Id", "Retry-After"]
+  },
+  "guardrails": {
+    "streaming": "Enabled",
+    "request": [
+      {"regex":{"action":"reject","rules":[{"builtin":"creditCard"},{"builtin":"ssn"}]},"rejection":{"status":400}},
+      {"regex":{"action":"reject","rules":[{"pattern":"(?i)-----BEGIN [A-Z ]*PRIVATE KEY-----|\\b(?:AKIA|ASIA)[A-Z0-9]{16}\\b|\\bBearer\\s+[\\w.-]{16,}|\\b(?:ghp_|github_pat_|sk-)[\\w-]{20,}"}]},"rejection":{"status":400}}
+    ],
+    "response": [
+      {"regex":{"action":"mask","rules":[{"builtin":"creditCard"},{"builtin":"ssn"}]}},
+      {"regex":{"action":"mask","rules":[{"pattern":"(?i)-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----|\\b(?:AKIA|ASIA)[A-Z0-9]{16}\\b|\\bBearer\\s+[\\w.-]{16,}|\\b(?:ghp_|github_pat_|sk-)[\\w-]{20,}"}]}}
+    ]
+  }
+}

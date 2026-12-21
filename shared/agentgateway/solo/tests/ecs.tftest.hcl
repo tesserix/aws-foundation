@@ -258,6 +258,9 @@ run "seeded_console_owns_models_but_keeps_platform_policy" {
   }
   assert {
     condition = (
+      jsondecode(local.config).config.logging.database.enabled &&
+      jsondecode(local.config).frontendPolicies.accessLog.database.llm == "metadata" &&
+      anytrue([for c in aws_lb_listener_rule.chat.condition : try(one(c.http_request_method).values == toset(["OPTIONS", "POST"]), false)]) &&
       !can(jsondecode(local.config).llm.models) &&
       jsondecode(local.config).llm.policies == jsondecode(local.baseline).llm.policies &&
       jsondecode(local.config).llm.port == jsondecode(local.baseline).llm.port
