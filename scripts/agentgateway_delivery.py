@@ -7,12 +7,8 @@ import re
 import sys
 
 STACKS = {
-    'bootstrap': 'shared/agentgateway/bootstrap',
-    'organization': 'org',
     'gcp': 'shared/agentgateway/gcp',
-    'certificate': 'shared/agentgateway/dns',
-    'gateway': 'shared/agentgateway',
-    'dns-cutover': 'shared/agentgateway/dns',
+    'gateway': 'shared/agentgateway/solo',
 }
 
 
@@ -28,7 +24,7 @@ def authorize(stack, sha, approval):
 def configuration(stack, ref, configs, roles):
     if stack not in STACKS or ref != 'refs/heads/main':
         raise ValueError('Delivery is restricted to a named stack on main')
-    account = '329930151578' if stack == 'organization' else '838547582458'
+    account = '916521377677'
     try:
         config = json.loads(configs)[stack]
     except (KeyError, TypeError, json.JSONDecodeError):
@@ -40,12 +36,8 @@ def configuration(stack, ref, configs, roles):
     if not isinstance(config, dict) or not isinstance(role, str) or not re.fullmatch(rf'arn:aws:iam::{account}:role/[A-Za-z0-9+=,.@_/-]+', role):
         raise ValueError('Configuration must contain a variables object and a role in the exact target account')
     config = dict(config)
-    if stack == 'bootstrap':
-        config['deployment_auth_mode'] = 'member'
-    if stack in ('certificate', 'gateway', 'dns-cutover'):
+    if stack == 'gateway':
         config['deployment_auth_mode'] = 'direct'
-    if stack in ('certificate', 'dns-cutover'):
-        config['enable_cutover'] = stack == 'dns-cutover'
     return config, role
 
 

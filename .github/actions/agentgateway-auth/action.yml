@@ -32,9 +32,9 @@ runs:
         aws-region: ap-south-1
         role-session-name: gateway-${{ github.run_id }}
         role-duration-seconds: 3600
-        allowed-account-ids: '329930151578,838547582458'
+        allowed-account-ids: '916521377677'
         unset-current-credentials: true
-    - if: env.STACK == 'gcp' || env.STACK == 'certificate' || env.STACK == 'dns-cutover'
+    - if: env.STACK == 'gcp'
       id: google
       uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
       with:
@@ -42,20 +42,3 @@ runs:
         service_account: ${{ inputs.gcp_service_account }}
         token_format: access_token
         create_credentials_file: true
-    - if: env.STACK == 'certificate' || env.STACK == 'dns-cutover'
-      shell: bash
-      env:
-        ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
-      run: |
-        python3 - <<'PY'
-        import base64, json, os, urllib.request
-        url = 'https://secretmanager.googleapis.com/v1/projects/tesseracthub-480811/secrets/prod-cloudflare-api-token/versions/latest:access'
-        request = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + os.environ['ACCESS_TOKEN']})
-        with urllib.request.urlopen(request, timeout=30) as response:
-            token = base64.b64decode(json.load(response)['payload']['data']).decode().strip()
-        if not token or '\n' in token or '\r' in token:
-            raise SystemExit('Invalid retained DNS credential format')
-        print('::add-mask::' + token.replace('%', '%25'))
-        with open(os.environ['GITHUB_ENV'], 'a') as target:
-            target.write('CLOUDFLARE_API_TOKEN=' + token + '\n')
-        PY

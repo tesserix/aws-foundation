@@ -1,0 +1,33 @@
+{
+  "config": { "storage": { "mode": "readOnly" } },
+  "llm": {
+    "port": 4000,
+    "policies": {
+      "jwtAuth": {
+        "mode": "strict",
+        "issuer": "https://auth.tesserix.app",
+        "audiences": ["387190457387450503"],
+        "jwks": { "url": "https://auth.tesserix.app/oauth/v2/keys" },
+        "preserveToken": false
+      },
+      "authorization": { "rules": [
+        { "allow": "jwt.client_id in ['CLIENT_ID'] && request.method == 'POST' && request.path == '/v1/chat/completions'" }
+      ] },
+      "localRateLimit": [
+        { "key": "jwt.client_id", "type": "requests", "maxTokens": 60, "tokensPerFill": 60, "fillInterval": "60s" },
+        { "key": "jwt.client_id", "type": "tokens", "maxTokens": 50000, "tokensPerFill": 50000, "fillInterval": "60s" }
+      ]
+    },
+    "models": [
+      {
+        "name": "bedrock-chat", "provider": "bedrock",
+        "params": { "model": "BEDROCK_MODEL", "awsRegion": "ap-south-1" },
+        "auth": { "aws": {} }
+      },
+      {
+        "name": "vertex-chat", "provider": "openai",
+        "params": { "model": "VERTEX_MODEL", "baseUrl": "http://127.0.0.1:8081/v1" }
+      }
+    ]
+  }
+}

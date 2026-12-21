@@ -15,12 +15,12 @@ class PreflightTests(unittest.TestCase):
             return {"Account": "000000000000"} if "sts" in command else None
         result = preflight.inspect("synthetic", run)
         self.assertFalse(result["ready_for_authenticated_plan"])
-        self.assertFalse(any("bedrock-agentcore-control" in c for c in calls))
+        self.assertFalse(any("list-clusters" in c for c in calls))
 
     def test_read_only_credentials_do_not_count_as_deployment_readiness(self):
         def run(command):
             if "sts" in command:
-                return {"Account": "838547582458", "Arn": "arn:aws:sts::838547582458:assumed-role/ReadOnly/synthetic"}
+                return {"Account": "916521377677", "Arn": "arn:aws:sts::916521377677:assumed-role/ReadOnly/synthetic"}
             if "describe" in command:
                 return {"projectId": "tesseracthub-480811"}
             return []
@@ -33,7 +33,7 @@ class PreflightTests(unittest.TestCase):
         def run(command, **kwargs):
             calls.append(command)
             if "sts" in command:
-                return {"Account": "838547582458", "Arn": "arn:aws:sts::838547582458:assumed-role/ReadOnly/synthetic"}
+                return {"Account": "916521377677", "Arn": "arn:aws:sts::916521377677:assumed-role/ReadOnly/synthetic"}
             if "describe" in command:
                 return {"projectId": "tesseracthub-480811"}
             return []
@@ -49,7 +49,7 @@ class PreflightTests(unittest.TestCase):
             if "get-caller-identity" in command:
                 if "--profile" in command:
                     return {"Account": "329930151578", "Arn": "arn:aws:sts::329930151578:assumed-role/SyntheticManagement/synthetic"}
-                return {"Account": "838547582458", "Arn": "arn:aws:sts::838547582458:assumed-role/agentgateway-production-deploy/synthetic"}
+                return {"Account": "916521377677", "Arn": "arn:aws:sts::916521377677:assumed-role/agentgateway-platform-deploy/synthetic"}
             if "assume-role" in command:
                 return {"Credentials": {"AccessKeyId": "synthetic", "SecretAccessKey": "synthetic", "SessionToken": "synthetic"}}
             if "describe" in command:
@@ -57,7 +57,7 @@ class PreflightTests(unittest.TestCase):
             return {}
         result = preflight.inspect("synthetic-management", run)
         roles = [command[command.index("--role-arn") + 1] for command, _ in calls if "assume-role" in command]
-        self.assertEqual(roles, ["arn:aws:iam::838547582458:role/OrganizationAccountAccessRole", "arn:aws:iam::838547582458:role/agentgateway-production-deploy"])
+        self.assertEqual(roles, ["arn:aws:iam::916521377677:role/OrganizationAccountAccessRole", "arn:aws:iam::916521377677:role/agentgateway-platform-deploy"])
         self.assertTrue(result["checks"]["dedicated_deployment_role"])
         self.assertNotIn("SecretAccessKey", str(result))
 

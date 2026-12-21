@@ -9,9 +9,18 @@ variable "clients" {
   }))
   validation {
     condition = length(var.clients) > 0 && length(distinct([for c in var.clients : c.client_id])) == length(var.clients) && alltrue([
-      for c in var.clients : length(c.client_id) > 0 && contains(["737498657979", "916521377677", "838547582458"], c.account_id) && contains(["development", "platform", "production"], c.environment) && c.requests_per_min > 0 && c.tokens_per_min > 0
+      for c in var.clients : (
+        can(regex("^[^[:space:]*]+$", c.client_id)) &&
+        lookup({
+          development = "737498657979"
+          platform    = "916521377677"
+          production  = "838547582458"
+        }, c.environment, "") == c.account_id && c.account_id != "" &&
+        c.requests_per_min > 0 && floor(c.requests_per_min) == c.requests_per_min &&
+        c.tokens_per_min > 0 && floor(c.tokens_per_min) == c.tokens_per_min
+      )
     ])
-    error_message = "Supply distinct approved machine clients with positive quotas in the named Tesserix accounts/environments."
+    error_message = "Use distinct, explicit machine client IDs, the matching environment account and positive whole-number RPM and TPM quotas."
   }
 }
 
