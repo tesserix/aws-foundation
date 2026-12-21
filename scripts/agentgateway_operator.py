@@ -7,9 +7,9 @@ from pathlib import Path
 import subprocess
 
 MANAGEMENT_ACCOUNT = "329930151578"
-PRODUCTION_ACCOUNT = "838547582458"
-MEMBER_ROLE = f"arn:aws:iam::{PRODUCTION_ACCOUNT}:role/OrganizationAccountAccessRole"
-DEPLOY_ROLE = f"arn:aws:iam::{PRODUCTION_ACCOUNT}:role/agentgateway-production-deploy"
+PLATFORM_ACCOUNT = "916521377677"
+MEMBER_ROLE = f"arn:aws:iam::{PLATFORM_ACCOUNT}:role/OrganizationAccountAccessRole"
+DEPLOY_ROLE = f"arn:aws:iam::{PLATFORM_ACCOUNT}:role/agentgateway-platform-deploy"
 GCP_ACCOUNT = "unidevidp@gmail.com"
 STATE_BUCKET = f"tesserix-tfstate-{MANAGEMENT_ACCOUNT}"
 
@@ -37,9 +37,9 @@ def role_chain(identity, mode):
         return None
     if mode == "foundation" and account == MANAGEMENT_ACCOUNT:
         return [MEMBER_ROLE, DEPLOY_ROLE]
-    if mode == "member" and account == PRODUCTION_ACCOUNT and ":assumed-role/OrganizationAccountAccessRole/" in arn:
+    if mode == "member" and account == PLATFORM_ACCOUNT and ":assumed-role/OrganizationAccountAccessRole/" in arn:
         return [DEPLOY_ROLE]
-    if mode == "direct" and account == PRODUCTION_ACCOUNT and ":assumed-role/agentgateway-production-deploy/" in arn:
+    if mode == "direct" and account == PLATFORM_ACCOUNT and ":assumed-role/agentgateway-platform-deploy/" in arn:
         return []
     return None
 
@@ -68,7 +68,7 @@ def assume_chain(profile, roles, run=query):
 
 def operator_environment(stack, profile, mode, gcp_account=GCP_ACCOUNT, read=query, capture=private_text, base=None):
     identity = read(["aws", "--profile", profile, "--region", "ap-south-1", "sts", "get-caller-identity"])
-    if role_chain(identity, mode) is None or (stack == "bootstrap" and mode == "direct"):
+    if role_chain(identity, mode) is None or stack not in ("gateway", "gcp"):
         raise RuntimeError("The AWS profile does not match the selected foundation/member/deployment identity")
     env = profile_environment(profile, base)
     if stack != "gcp":
@@ -77,14 +77,12 @@ def operator_environment(stack, profile, mode, gcp_account=GCP_ACCOUNT, read=que
         env.pop("GOOGLE_APPLICATION_CREDENTIALS", None)
         env.pop("GOOGLE_CREDENTIALS", None)
         env["GOOGLE_OAUTH_ACCESS_TOKEN"] = capture(["gcloud", "auth", "print-access-token", f"--account={gcp_account}"])
-    if stack == "dns" and not env.get("CLOUDFLARE_API_TOKEN"):
-        env["CLOUDFLARE_API_TOKEN"] = capture(["gcloud", "secrets", "versions", "access", "latest", "--secret=prod-cloudflare-api-token", "--project=tesseracthub-480811", f"--account={gcp_account}"])
     return env
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--stack", choices=["gateway", "bootstrap", "gcp", "dns"], required=True)
+    parser.add_argument("--stack", choices=["gateway", "gcp"], required=True)
     parser.add_argument("--profile", required=True)
     parser.add_argument("--auth-mode", choices=["foundation", "member", "direct"], default="foundation")
     parser.add_argument("--gcp-account", default=GCP_ACCOUNT)
@@ -98,8 +96,7 @@ def main():
     except (RuntimeError, OSError, subprocess.TimeoutExpired) as error:
         parser.exit(1, f"{error}\n" if isinstance(error, RuntimeError) else "Operator authentication could not be verified\n")
     path = Path(__file__).resolve().parent.parent / "shared" / "agentgateway"
-    if args.stack != "gateway":
-        path /= args.stack
+    path /= "solo" if args.stack == "gateway" else "gcp"
     raise SystemExit(subprocess.run(["terraform", f"-chdir={path}", *arguments], env=env, check=False).returncode)
 
 

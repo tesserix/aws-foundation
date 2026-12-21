@@ -1,0 +1,147 @@
+resource "aws_security_group" "edge" {
+  name   = "agentgateway-mumbai-edge"
+  vpc_id = var.vpc_id
+  ingress {
+    protocol    = "tcp"
+    from_port   = 443
+    to_port     = 443
+    cidr_blocks = var.ingress_cidrs
+  }
+}
+resource "aws_security_group" "tasks" {
+  name   = "agentgateway-mumbai-tasks"
+  vpc_id = var.vpc_id
+  ingress {
+    protocol        = "tcp"
+    from_port       = 8080
+    to_port         = 8080
+    security_groups = [aws_security_group.edge.id]
+  }
+  egress {
+    protocol    = "tcp"
+    from_port   = 443
+    to_port     = 443
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+resource "aws_vpc_security_group_egress_rule" "to_tasks" {
+  security_group_id            = aws_security_group.edge.id
+  referenced_security_group_id = aws_security_group.tasks.id
+  ip_protocol                  = "tcp"
+  from_port                    = 8080
+  to_port                      = 8080
+}
+resource "aws_lb" "solo" {
+  name                       = "agentgateway-mumbai"
+  subnets                    = var.public_subnets
+  security_groups            = [aws_security_group.edge.id]
+  drop_invalid_header_fields = true
+  enable_deletion_protection = true
+  idle_timeout               = 120
+  lifecycle {
+    precondition {
+      condition     = length(var.public_subnets) >= 2 && length(var.private_subnets) >= 2 && length(setintersection(var.private_subnets, var.public_subnets)) == 0
+      error_message = "Provide separate public and private subnets in two Mumbai availability zones."
+    }
+  }
+}
+resource "aws_lb_target_group" "solo" {
+  name        = "agentgateway-mumbai"
+  vpc_id      = var.vpc_id
+  target_type = "ip"
+  port        = 8080
+  protocol    = "HTTP"
+  health_check {
+    path              = "/ready"
+    interval          = 15
+    healthy_threshold = 2
+  }
+}
+resource "aws_lb_listener" "tls" {
+  load_balancer_arn = aws_lb.solo.arn
+  port              = 443
+  protocol          = "HTTPS"
+  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+  certificate_arn   = var.certificate_arn
+  default_action {
+    type = "fixed-response"
+    fixed_response {
+      content_type = "text/plain"
+      status_code  = "404"
+    }
+  }
+}
+resource "aws_lb_listener_rule" "chat" {
+  listener_arn = aws_lb_listener.tls.arn
+  priority     = 10
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.solo.arn
+  }
+  condition {
+    host_header { values = ["agentgateway.tesserix.app"] }
+  }
+  condition {
+    path_pattern { values = ["/v1/chat/completions"] }
+  }
+  condition {
+    http_request_method { values = ["POST"] }
+  }
+}
+output "probe_origin" { value = aws_lb.solo.dns_name }
+
+resource "aws_wafv2_web_acl" "edge" {
+  name  = local.name
+  scope = "REGIONAL"
+  default_action {
+    allow {}
+  }
+  rule {
+    name     = "SourceBurst"
+    priority = 1
+    action {
+      block {
+        custom_response { response_code = 429 }
+      }
+    }
+    statement {
+      rate_based_statement {
+        aggregate_key_type    = "IP"
+        evaluation_window_sec = 60
+        limit                 = 300
+      }
+    }
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "AgentGatewaySourceBurst"
+      sampled_requests_enabled   = false
+    }
+  }
+  visibility_config {
+    cloudwatch_metrics_enabled = true
+    metric_name                = "AgentGatewayMumbai"
+    sampled_requests_enabled   = false
+  }
+}
+resource "aws_wafv2_web_acl_association" "edge" {
+  resource_arn = aws_lb.solo.arn
+  web_acl_arn  = aws_wafv2_web_acl.edge.arn
+}
+
+resource "aws_lb_listener_rule" "readiness" {
+  listener_arn = aws_lb_listener.tls.arn
+  priority     = 11
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.solo.arn
+  }
+  condition {
+    host_header { values = ["agentgateway.tesserix.app"] }
+  }
+  condition {
+    path_pattern { values = ["/"] }
+  }
+  condition {
+    http_request_method { values = ["GET"] }
+  }
+}

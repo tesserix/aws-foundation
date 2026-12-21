@@ -1,0 +1,101 @@
+// ECS shares localhost between the policy gateway and this adapter.
+import { createServer } from 'node:http';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { pathToFileURL } from 'node:url';
+import { defaultProvider } from '@aws-sdk/credential-provider-node';
+import { createFederatedAuth, proxyVertex, validateRequest } from './vertex.mjs';
+
+let auth;
+const upstream = 'http://127.0.0.1:4000/v1/chat/completions';
+const chat = { models: ['bedrock-chat', 'vertex-chat'], maxTokens: 4096 };
+const vertex = {
+  models: [process.env.VERTEX_MODEL],
+  maxTokens: 4096,
+  project: 'tesseracthub-480811',
+  location: 'asia-south1',
+  timeoutMs: 110000,
+};
+
+async function accessToken() {
+  auth ??= createFederatedAuth(process.env, defaultProvider());
+  return (await auth.getAccessToken()).token;
+}
+
+export function handler(internal, send = fetch, token = accessToken) {
+  return async (req, res) => {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), 110000);
+    res.on('close', () => abort.abort());
+    res.setHeader('cache-control', 'no-store');
+    try {
+      if (!internal && req.method === 'GET' && ['/ready', '/'].includes(req.url)) {
+        const health = await send('http://127.0.0.1:15021/healthz/ready', {
+          signal: AbortSignal.timeout(2000),
+        });
+        await health.body?.cancel();
+        res.writeHead(health.ok ? 200 : 503).end();
+        return;
+      }
+      if (req.method !== 'POST' || req.url !== '/v1/chat/completions') return res.writeHead(404).end();
+      if (!internal && !req.headers.authorization) return res.writeHead(401).end();
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > 1048576) return res.writeHead(413).end();
+        chunks.push(chunk);
+      }
+      const event = {
+        rawPath: req.url,
+        requestContext: { http: { method: req.method } },
+        headers: req.headers,
+        body: Buffer.concat(chunks).toString('utf8'),
+      };
+      let response;
+      if (internal) {
+        response = await proxyVertex(event, vertex, {
+          token,
+          fetch: send,
+          signal: abort.signal,
+        });
+      } else {
+        const body = validateRequest(event, chat);
+        if (
+          Object.keys(body).some(
+            (key) => !['model', 'messages', 'max_tokens', 'temperature', 'stream'].includes(key),
+          )
+        ) {
+          return res.writeHead(400).end();
+        }
+        response = await send(upstream, {
+          method: 'POST',
+          redirect: 'error',
+          signal: abort.signal,
+          headers: { authorization: req.headers.authorization, 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+      }
+      if (!response.ok) {
+        await response.body?.cancel();
+        return res.writeHead(response.status).end();
+      }
+      res.setHeader(
+        'content-type',
+        response.headers.get('content-type')?.startsWith('text/event-stream')
+          ? 'text/event-stream'
+          : 'application/json',
+      );
+      await pipeline(Readable.fromWeb(response.body), res, { signal: abort.signal });
+    } catch (error) {
+      if (res.headersSent) res.destroy();
+      else res.writeHead(error.status ?? 502).end();
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  createServer({ requestTimeout: 15000 }, handler(true)).listen(8081, '127.0.0.1');
+  createServer({ requestTimeout: 15000 }, handler(false)).listen(8080, '0.0.0.0');
+}

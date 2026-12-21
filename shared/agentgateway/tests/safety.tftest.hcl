@@ -127,3 +127,57 @@ run "fallback_only_uses_availability_triggers" {
     error_message = "Auth errors, invalid requests and safety denials must not trigger provider fallback."
   }
 }
+
+run "limits_follow_client_identity_and_unknown_clients_get_zero" {
+  command = plan
+  assert {
+    condition = (
+      local.rate_entries[0].dimensions["$.context.jwt.client_id"] == "synthetic-production" &&
+      local.rate_entries[0].requests[0].rate == 30 && local.rate_entries[0].tokens[0].rate == 10000 &&
+      local.rate_entries[0].requests[0].period == "minute" && local.rate_entries[0].tokens[0].period == "minute" &&
+      local.rate_entries[1].dimensions["$.context.jwt.client_id"] == "*" &&
+      local.rate_entries[1].requests[0].rate == 0 && local.rate_entries[1].tokens[0].rate == 0
+    )
+    error_message = "Apply both minute limits to the exact client and give unknown clients no quota."
+  }
+}
+
+run "deny_mixed_environments" {
+  command = plan
+  variables {
+    clients = {
+      invalid = { client_id = "synthetic", account_id = "737498657979", environment = "production", requests_per_min = 30, tokens_per_min = 10000 }
+    }
+  }
+  expect_failures = [var.clients]
+}
+
+run "deny_fractional_requests" {
+  command = plan
+  variables {
+    clients = {
+      invalid = { client_id = "synthetic", account_id = "838547582458", environment = "production", requests_per_min = 1.5, tokens_per_min = 10000 }
+    }
+  }
+  expect_failures = [var.clients]
+}
+
+run "deny_fractional_tokens" {
+  command = plan
+  variables {
+    clients = {
+      invalid = { client_id = "synthetic", account_id = "838547582458", environment = "production", requests_per_min = 30, tokens_per_min = 10.5 }
+    }
+  }
+  expect_failures = [var.clients]
+}
+
+run "deny_wildcard_client" {
+  command = plan
+  variables {
+    clients = {
+      invalid = { client_id = "*", account_id = "838547582458", environment = "production", requests_per_min = 30, tokens_per_min = 10000 }
+    }
+  }
+  expect_failures = [var.clients]
+}

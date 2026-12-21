@@ -49,3 +49,11 @@ run "waf_block_mode_blocks" {
     error_message = "With waf_block = true managed groups use their own actions and rate rules block."
   }
 }
+
+run "gateway_adapter_is_immutable_and_scanned" {
+  command = plan
+  assert {
+    condition     = aws_ecr_repository.gateway.name == "agentgateway-adapter" && aws_ecr_repository.gateway.image_tag_mutability == "IMMUTABLE" && aws_ecr_repository.gateway.image_scanning_configuration[0].scan_on_push && !aws_ecr_repository.gateway.force_delete
+    error_message = "Use one protected platform registry for the regional gateway adapter."
+  }
+}
