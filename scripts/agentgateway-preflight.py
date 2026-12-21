@@ -3,7 +3,7 @@
 import argparse
 import json
 import sys
-from agentgateway_operator import query, role_chain, assume_chain, GCP_ACCOUNT, STATE_BUCKET, MANAGEMENT_ACCOUNT
+from agentgateway_operator import query, role_chain, assume_chain, GCP_ACCOUNT, STATE_BUCKET, PLATFORM_ACCOUNT
 
 
 def inspect(profile, run=query, gcp_account=GCP_ACCOUNT, auth_mode="foundation"):
@@ -20,7 +20,7 @@ def inspect(profile, run=query, gcp_account=GCP_ACCOUNT, auth_mode="foundation")
     checks["aws_platform_identity"] = bool(target and target.get("Account") == "916521377677")
     target_aws = ["aws", "--region", "ap-south-1"] + (["--profile", profile] if env is None else [])
     checks["mumbai_ecs_read_access"] = checks["dedicated_deployment_role"] and target_query(target_aws + ["ecs", "list-clusters", "--max-results", "1"]) is not None
-    checks["foundation_state_bucket_read"] = checks["approved_source_identity"] and run(aws + ["s3api", "get-bucket-location", "--bucket", STATE_BUCKET, "--expected-bucket-owner", MANAGEMENT_ACCOUNT]) is not None
+    checks["foundation_state_bucket_read"] = checks["approved_source_identity"] and run(aws + ["s3api", "get-bucket-location", "--bucket", STATE_BUCKET, "--expected-bucket-owner", PLATFORM_ACCOUNT]) is not None
     project = run(["gcloud", "projects", "describe", "tesseracthub-480811", f"--account={gcp_account}", "--format=json(projectId,projectNumber)"])
     checks["gcp_project_read_access"] = bool(project and project.get("projectId") == "tesseracthub-480811")
     checks["gcp_federation_read_access"] = checks["gcp_project_read_access"] and run(["gcloud", "iam", "workload-identity-pools", "list", "--location=global", "--project=tesseracthub-480811", f"--account={gcp_account}", "--format=json(name)"]) is not None

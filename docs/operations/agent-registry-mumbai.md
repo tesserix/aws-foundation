@@ -28,7 +28,7 @@ Preserve the signing key and database backups independently of deployments.
 
 ## Deployment
 
-1. Plan shared/platform first. Review the new immutable image repository,
+1. Plan shared/platform first. Review the adoption of the bootstrapped immutable image repositories,
    registry client security group, database ingress and connection budget.
    Stop on database replacement or any unexpected deletion. Verify the RDS
    subnets still occupy 10.30.10.0/24 and 10.30.11.0/24.

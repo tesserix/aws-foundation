@@ -7,8 +7,12 @@ the Sydney SCP exception or a product deployment role.
 
 ## Readiness
 
-1. Run `python3 scripts/agentgateway-preflight.py --profile <management-profile>`.
-   Verify the management session and platform member role, then the dedicated
+1. Use the Platform-only versioned bucket tesserix-agent-state-916521377677
+   managed by the tesserix-agent-state CloudFormation stack in Mumbai.
+   Only the new Solo and GCP federation roots use this bucket. Never copy
+   the shared Platform database or legacy gateway state into these keys.
+   Use `python3 scripts/agentgateway-preflight.py --profile <deployment-profile> --auth-mode direct`.
+   Verify the dedicated
    platform gateway role, Mumbai ECS inventory, state bucket and Google project
    `tesseracthub-480811` (849928263410). Read access alone does not establish
    write access, entitlement or connectivity.

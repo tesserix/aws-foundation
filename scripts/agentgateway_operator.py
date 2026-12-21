@@ -11,7 +11,7 @@ PLATFORM_ACCOUNT = "916521377677"
 MEMBER_ROLE = f"arn:aws:iam::{PLATFORM_ACCOUNT}:role/OrganizationAccountAccessRole"
 DEPLOY_ROLE = f"arn:aws:iam::{PLATFORM_ACCOUNT}:role/agentgateway-platform-deploy"
 GCP_ACCOUNT = "unidevidp@gmail.com"
-STATE_BUCKET = f"tesserix-tfstate-{MANAGEMENT_ACCOUNT}"
+STATE_BUCKET = f"tesserix-agent-state-{PLATFORM_ACCOUNT}"
 
 
 def query(command, env=None):

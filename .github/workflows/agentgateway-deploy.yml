@@ -68,7 +68,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir bundle
-          terraform -chdir="$TF_ROOT" init -input=false -lockfile=readonly -backend-config=bucket=tesserix-tfstate-329930151578 > "$RUNNER_TEMP/init.log" 2>&1 || { echo 'State init failed; check OIDC and state-bucket prerequisites.'; exit 1; }
+          terraform -chdir="$TF_ROOT" init -input=false -lockfile=readonly -backend-config=bucket=tesserix-agent-state-916521377677 > "$RUNNER_TEMP/init.log" 2>&1 || { echo 'State init failed; check OIDC and state-bucket prerequisites.'; exit 1; }
           terraform -chdir="$TF_ROOT" plan -input=false -no-color -out="$GITHUB_WORKSPACE/bundle/plan.tfplan" > "$RUNNER_TEMP/plan.log" 2>&1 || { echo 'Terraform plan failed; review stack configuration, IAM and SCP prerequisites. Raw values were withheld.'; exit 1; }
           terraform -chdir="$TF_ROOT" show -json "$GITHUB_WORKSPACE/bundle/plan.tfplan" | python3 scripts/agentgateway_delivery.py summary
           python3 scripts/agentgateway_delivery.py seal
@@ -137,6 +137,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          terraform -chdir="$TF_ROOT" init -input=false -lockfile=readonly -backend-config=bucket=tesserix-tfstate-329930151578 > "$RUNNER_TEMP/init.log" 2>&1 || { echo 'State init failed; check approved identity and bucket access.'; exit 1; }
+          terraform -chdir="$TF_ROOT" init -input=false -lockfile=readonly -backend-config=bucket=tesserix-agent-state-916521377677 > "$RUNNER_TEMP/init.log" 2>&1 || { echo 'State init failed; check approved identity and bucket access.'; exit 1; }
           terraform -chdir="$TF_ROOT" apply -input=false -no-color "$GITHUB_WORKSPACE/bundle/plan.tfplan" > "$RUNNER_TEMP/apply.log" 2>&1 || { echo 'Saved-plan apply failed; inspect cloud state before generating a new plan. Automatic retry and rollback are disabled.'; exit 1; }
           echo 'Applied reviewed saved plan.' >> "$GITHUB_STEP_SUMMARY"

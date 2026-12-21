@@ -72,3 +72,16 @@ run "registry_database_budget" {
     error_message = "Limit database egress and leave headroom on the shared micro instance."
   }
 }
+
+override_resource {
+  target = aws_ecr_repository.gateway
+}
+override_resource {
+  target = aws_ecr_repository.registry
+}
+override_resource {
+  target = aws_security_group.client["agentic-registry"]
+}
+override_resource {
+  target = aws_ssm_parameter.client["agentic-registry"]
+}

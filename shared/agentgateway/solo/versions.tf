@@ -4,8 +4,8 @@ terraform {
     aws = { source = "hashicorp/aws", version = "= 6.75.0" }
   }
   backend "s3" {
-    expected_bucket_owner = "329930151578"
-    allowed_account_ids   = ["329930151578", "916521377677"]
+    expected_bucket_owner = "916521377677"
+    allowed_account_ids   = ["916521377677"]
     key                   = "shared/agentgateway/solo-platform-mumbai.tfstate"
     region                = "ap-south-1"
     use_lockfile          = true
