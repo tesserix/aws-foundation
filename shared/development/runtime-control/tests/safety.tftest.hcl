@@ -18,10 +18,10 @@ run "exact_repository_and_environment_trust" {
     condition = alltrue([for product, role in aws_iam_role.runtime :
       jsondecode(role.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == local.products[product].subject &&
       jsondecode(role.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:aud"] == "sts.amazonaws.com" &&
-      endswith(local.products[product].subject, ":environment:development-runtime") &&
+      (product == "roamie" ? endswith(local.products[product].subject, ":ref:refs/heads/main") : endswith(local.products[product].subject, ":environment:development-runtime")) &&
       !strcontains(local.products[product].subject, "*")
     ])
-    error_message = "Trust must use the verified exact GitHub repo subject and development environment."
+    error_message = "Trust must use the verified exact GitHub repository and execution boundary."
   }
 }
 
@@ -80,4 +80,22 @@ run "wrong_account_refused" {
     values = { account_id = "838547582458" }
   }
   expect_failures = [data.aws_caller_identity.current]
+}
+
+run "roamie_gateway_is_an_exact_runtime_target" {
+  command = plan
+  assert {
+    condition = toset(one([for statement in jsondecode(aws_iam_role_policy.runtime["roamie"].policy).Statement : statement.Resource if statement.Sid == "OwnEcsServices"])) == toset([
+      for name in ["Media", "ReminderWorker", "AgentGateway"] : "arn:aws:ecs:ap-south-1:737498657979:service/roamie-development-ClusterCluster-cdnsmxwn/${name}"
+    ])
+    error_message = "Only the three named Roamie development services may be controlled."
+  }
+}
+
+run "roamie_shutdown_is_owned_by_foundation_main" {
+  command = plan
+  assert {
+    condition     = jsondecode(aws_iam_role.runtime["roamie"].assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:tesserix@263674381/aws-foundation@1487723365:ref:refs/heads/main"
+    error_message = "Roamie shutdown must trust only the immutable aws-foundation main branch subject."
+  }
 }
