@@ -39,7 +39,7 @@ test('only bounded chat reaches the gateway, with no spoofed client attribution'
   assert.equal(calls[0].options.headers['x-client-id'], undefined);
 });
 
-test('root reports readiness with no configuration or administration interface', async (t) => {
+test('private probe reports readiness with no configuration or administration interface', async (t) => {
   let healthy = true;
   const server = createServer(
     handler(false, async (url) => {
@@ -50,10 +50,50 @@ test('root reports readiness with no configuration or administration interface',
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => server.close());
   const origin = 'http://127.0.0.1:' + server.address().port;
-  const root = await fetch(origin);
+  const root = await fetch(origin + '/ready');
   assert.equal(root.status, 200);
   assert.equal(await root.text(), '');
   healthy = false;
-  assert.equal((await fetch(origin)).status, 503);
+  assert.equal((await fetch(origin + '/ready')).status, 503);
   assert.equal((await fetch(origin + '/ui')).status, 404);
+});
+
+test('console exposes only safe fields and rejects cross-origin tests', async (t) => {
+  const server = createServer(
+    handler(false, async (url) => {
+      assert.equal(url, 'http://127.0.0.1:15000/api/config/effective');
+      return Response.json({
+        llm: {
+          models: [
+            {
+              name: 'vertex-chat',
+              provider: 'openai',
+              params: { model: 'google/test', baseUrl: 'private' },
+              auth: 'private',
+            },
+          ],
+          policies: { jwtAuth: 'private' },
+        },
+      });
+    }),
+  );
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const base = 'http://127.0.0.1:' + server.address().port;
+  for (const path of [
+    '/config_dump',
+    '/console/api/config/raw',
+    '/console/quitquitquit',
+    '/console/assets/%2e%2e%2fsolo.mjs',
+  ]) {
+    assert.equal((await fetch(base + path)).status, 404);
+  }
+  const cfg = await fetch(base + '/console/api/config');
+  assert.equal(cfg.status, 200);
+  assert.doesNotMatch(await cfg.text(), /private/);
+  const denied = await fetch(base + '/console/chat', {
+    method: 'POST',
+    headers: { origin: 'https://other.example', 'x-amzn-oidc-accesstoken': 'bad' },
+  });
+  assert.equal(denied.status, 403);
 });

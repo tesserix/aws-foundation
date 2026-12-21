@@ -9,6 +9,7 @@ const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8' }).t
 const image = readFileSync(new URL('../image.txt', import.meta.url), 'utf8').trim();
 const config = JSON.parse(
   readFileSync(new URL('../config.json', import.meta.url), 'utf8')
+    .replaceAll('BROWSER_APP', 'browser')
     .replaceAll('CLIENT_ID', "test-client','second-client")
     .replaceAll('BEDROCK_MODEL', 'openai.gpt-oss-20b-1:0')
     .replaceAll('VERTEX_MODEL', 'google/test'),
@@ -30,7 +31,10 @@ test('stable gateway supports both backends and enforces the production policy',
   const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'test', alg: 'RS256', use: 'sig' };
   const jwt = policies.jwtAuth;
   assert.equal(jwt.mode, 'strict');
-  assert.equal(jwt.jwks.url, 'https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_aOLumCLlG/.well-known/jwks.json');
+  assert.equal(
+    jwt.jwks.url,
+    'https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_aOLumCLlG/.well-known/jwks.json',
+  );
   jwt.jwks = JSON.stringify({ keys: [jwk] });
   const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
   function token(client, overrides = {}) {
@@ -136,10 +140,36 @@ test('stable gateway supports both backends and enforces the production policy',
       })
     ).status;
   assert.equal(await status(), 401);
-  assert.equal(await status(token('test-client', {iss: 'https://wrong.example'})), 401);
-  assert.equal(await status(token('test-client', {token_use: 'id'})), 403);
-  assert.equal(await status(token('test-client', {scope: 'agentgateway/invoke-extra'})), 403);
+  assert.equal(await status(token('test-client', { iss: 'https://wrong.example' })), 401);
+  assert.equal(await status(token('test-client', { token_use: 'id' })), 403);
+  assert.equal(await status(token('test-client', { scope: 'agentgateway/invoke-extra' })), 403);
   assert.equal(await status(token('unapproved')), 403);
+  const browser = token('browser', { scope: 'openid email profile' });
+  assert.equal(await status(browser), 403);
+  const origin = 'http://' + docker('port', id, '8080');
+  const page = await fetch(origin);
+  assert.match(await page.text(), /\/console\/assets\//);
+  const summary = await fetch(origin + '/console/api/config');
+  assert.equal(summary.status, 200);
+  assert.doesNotMatch(await summary.text(), /test-client|jwks|127[.]0[.]0[.]1/);
+  const playground = (access) =>
+    fetch(origin + '/console/chat', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: 'https://agentgateway.tesserix.app',
+        'x-amzn-oidc-accesstoken': access,
+      },
+      body: JSON.stringify({
+        model: 'bedrock-chat',
+        messages: [{ role: 'user', content: 'test' }],
+        max_tokens: 128,
+      }),
+    });
+  assert.equal((await playground(token('browser', { token_use: 'id' }))).status, 403);
+  const reply = await playground(browser);
+  assert.equal(reply.status, 200);
+  assert.equal((await reply.json()).choices[0].message.content, 'bedrock reply');
   const approved = token('test-client');
   const vertex = await fetch('http://' + docker('port', id, '8080') + '/v1/chat/completions', {
     method: 'POST',

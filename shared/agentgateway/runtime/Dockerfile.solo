@@ -1,3 +1,12 @@
+FROM node:lts-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS ui
+WORKDIR /src
+ADD --checksum=sha256:44509581ef13a9999cd998eb20919bd06e7d2ba0d188bd7e029ed126019ddfb3 https://codeload.github.com/agentgateway/agentgateway/tar.gz/b22a72a024a29699b559ea8df2deb32c7bcb4ccf /src/upstream.tgz
+RUN tar xzf upstream.tgz --strip-components=1 && npm install -g pnpm@11.20.0 --ignore-scripts
+WORKDIR /src/ui
+RUN pnpm install --frozen-lockfile --ignore-scripts
+COPY console/ /overlay/
+RUN sh /overlay/build.sh
+
 FROM node:lts-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -6,6 +15,7 @@ FROM node:lts-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee
 RUN apk upgrade --no-cache && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
-COPY vertex.mjs solo.mjs ./
+COPY --from=ui /src/ui/dist ./dist
+COPY vertex.mjs solo.mjs console.mjs ./
 USER node
 ENTRYPOINT ["node","solo.mjs"]
