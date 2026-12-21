@@ -23,7 +23,7 @@ variable "registry" {
 locals {
   gateway_catalog_path = "^/v0/(skills|agents|tools|mcpservers|prompts|blueprints|workflows)(/[^/]+)?$"
   catalog_paths = [
-    "^/((assets|v0)/.*|oauth2/idpresponse|settings/api-credentials|onboarding)?$",
+    "^/((assets|v0)/.*|oauth2/idpresponse|settings/api-credentials|onboarding|healthz)?$",
     "^/(skills|agents|tools|mcpservers|prompts|blueprints|workflows)(/[^/]+)?/?$"
   ]
   registry_environment = {

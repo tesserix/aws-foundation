@@ -120,7 +120,7 @@ run "registry_isolated_publisher" {
   }
   assert {
     condition = (
-      alltrue([for path in ["/skills", "/skills/demo", "/agents", "/tools/", "/mcpservers", "/prompts", "/blueprints", "/workflows", "/settings/api-credentials", "/onboarding", "/v0/skills", "/assets/main.js", "/oauth2/idpresponse", "/"] :
+      alltrue([for path in ["/healthz", "/skills", "/skills/demo", "/agents", "/tools/", "/mcpservers", "/prompts", "/blueprints", "/workflows", "/settings/api-credentials", "/onboarding", "/v0/skills", "/assets/main.js", "/oauth2/idpresponse", "/"] :
         anytrue([for pattern in local.catalog_paths : can(regex(pattern, path))])
       ]) &&
       alltrue([for pattern in local.catalog_paths :
