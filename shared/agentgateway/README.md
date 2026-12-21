@@ -19,7 +19,7 @@ old Sydney DNS stack. The dispatch workflow allows only `solo/` and `gcp/`.
 | --- | --- |
 | GET / | Cognito Google sign-in opens the native Agentgateway UI. |
 | /console/* | Native assets, authenticated management operations and interactive tests. |
-| POST /v1/chat/completions | Authenticated JSON chat with a model alias, messages and an integer max_tokens of 1–4096. Optional temperature and stream. The Vertex alias also accepts response_format for an object JSON schema. |
+| POST /v1/chat/completions | Authenticated JSON chat with a model alias, messages and an integer max_tokens of 1–4096. Optional temperature and stream. Only the `vertex-chat` alias also accepts response_format for an object JSON schema. |
 | Other paths | Denied. Admin and metrics ports stay private. |
 
 Use a different approved machine identity per product and environment.
@@ -121,3 +121,56 @@ rewrites the host and routes GETs to the same registry target group. Edit the
 catalog in the registry. A subsequent read through the gateway sees the same
 records without a sync job. This does not deploy agents, import Kubernetes
 resources, or turn unreviewed catalog entries into active gateway routes.
+
+## Mumbai model prices and routing
+
+Use [the machine-readable rate card](runtime/models.json) for router estimates.
+The keys are the chat aliases. Each entry names the regional model and standard
+uncached text rates in USD per million tokens. The gateway uses the reviewed
+aliases as its allowlist. Administrators can inspect or adjust custom rates
+in [Costs](https://agentgateway.tesserix.app/llm/costs). The
+[comparison calculator](https://agentgateway.tesserix.app/platform) uses the
+versioned rate card from the deployed image. Update the file and deploy the
+image when changing router prices. UI edits to the native catalog do not
+rewrite the file.
+
+Use expected token counts when ranking eligible models. After a request, use
+the returned usage counts to estimate cost.
+
+```js
+const rate = rates[alias];
+const usd = (usage.prompt_tokens * rate.input + usage.completion_tokens * rate.output) / 1e6;
+```
+
+Treat missing usage or unknown prices as unavailable. Include reasoning tokens
+in output once. Cache discounts, multimodal input, service tiers, currency
+conversion, taxes and infrastructure costs can change the final invoice.
+The calculator does not store conversation history or aggregate spend. Check
+AWS billing and Google Cloud Billing for actual charges.
+
+* Keep `vertex-chat` for existing Roamie JSON schema requests. The remaining
+  aliases accept ordinary chat. Do not use them as schema fallbacks.
+* Evaluate `bedrock-gemma-4b` and `bedrock-ministral-3b` for short extraction
+  and summaries. Supply forecast data, venue details and opening times from
+  tools. Never infer allergen safety from a menu description alone.
+* Compare `bedrock-chat`, `bedrock-qwen-32b` and `vertex-flash-2-5` for
+  routine planning. Consider `bedrock-gpt-oss-120b`, `bedrock-kimi-k2-5`
+  or `vertex-flash` for complex itineraries with conflicting constraints.
+  Validate results against real tasks before switching production defaults.
+
+Pricing checked on 22 December 2026 against the
+[AWS Mumbai price list](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/ap-south-1/index.json)
+and [Vertex AI pricing](https://cloud.google.com/vertex-ai/generative-ai/pricing).
+Gemini 3.5 uses non-global rates. The gateway's OpenAI-compatible Vertex
+adapter uses the native catalog's openai provider key for Google model IDs.
+
+### Adding approved routes
+
+Verify regional access with bounded requests before changing the allowlist.
+After deploying the adapter and scoped IAM policy, use an isolated hybrid
+gateway connected to the dedicated database, with no file-owned models, and
+run `node runtime/catalog.mjs` in its network namespace. Review the missing
+aliases, then use `node runtime/catalog.mjs --apply` during a quiet editing
+window. This adds missing aliases and prices while retaining existing entries.
+It does not reconcile changed prices or remove aliases. Verify the model IDs,
+costs and signed chat requests through both replicas after deployment.

@@ -12,7 +12,7 @@ const config = JSON.parse(
     .replaceAll('BROWSER_APP', 'browser')
     .replaceAll('CLIENT_ID', "test-client','second-client")
     .replaceAll('BEDROCK_MODEL', 'openai.gpt-oss-20b-1:0')
-    .replaceAll('VERTEX_MODEL', 'google/test'),
+    .replaceAll('VERTEX_MODEL', 'google/gemini-3.5-flash-lite'),
 );
 test('stable gateway supports both backends and enforces the production policy', async (t) => {
   assert.match(image, /^cr\.agentgateway\.dev\/agentgateway:v[0-9.]+@sha256:[a-f0-9]{64}$/);
@@ -99,8 +99,8 @@ test('stable gateway supports both backends and enforces the production policy',
       if (url !== 'https://asia-south1-aiplatform.googleapis.com/v1beta1/projects/tesseracthub-480811/locations/asia-south1/endpoints/openapi/chat/completions'
         || options.headers.authorization !== 'Bearer fixture'
         || JSON.parse(options.body).response_format?.type !== 'json_schema'
-        || JSON.parse(options.body).model !== 'google/test') throw new Error('routing');
-      return Response.json({id:'test',model:'google/test',object:'chat.completion',created:1,
+        || JSON.parse(options.body).model !== 'google/gemini-3.5-flash-lite') throw new Error('routing');
+      return Response.json({id:'test',model:'google/gemini-3.5-flash-lite',object:'chat.completion',created:1,
         choices:[{index:0,message:{role:'assistant',content:'synthetic reply'},finish_reason:'stop'}],
         usage:{prompt_tokens:3,completion_tokens:2,total_tokens:5}});
     }, async ()=>'fixture')).listen(8081,'127.0.0.1');
@@ -113,7 +113,7 @@ test('stable gateway supports both backends and enforces the production policy',
     '--network',
     'container:' + id,
     '-e',
-    'VERTEX_MODEL=google/test',
+    'VERTEX_MODEL=google/gemini-3.5-flash-lite',
     '--entrypoint',
     'node',
     'roamie-solo-adapter:check',

@@ -265,3 +265,14 @@ run "seeded_console_owns_models_but_keeps_platform_policy" {
     error_message = "After seeding, only the model definitions move to the database."
   }
 }
+
+run "only_regional_bedrock_models_can_be_invoked" {
+  command = plan
+  assert {
+    condition = toset(jsondecode(aws_iam_role_policy.invoke.policy).Statement[0].Resource) == toset([
+      for id in ["openai.gpt-oss-20b-1:0", "openai.gpt-oss-120b-1:0", "google.gemma-3-4b-it", "mistral.ministral-3-3b-instruct", "qwen.qwen3-32b-v1:0", "moonshotai.kimi-k2.5"] :
+      "arn:aws:bedrock:ap-south-1::foundation-model/${id}"
+    ])
+    error_message = "Grant only direct Mumbai invocations of the reviewed Bedrock models."
+  }
+}

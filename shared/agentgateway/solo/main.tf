@@ -1,5 +1,6 @@
 locals {
-  name = "agentgateway-mumbai"
+  name         = "agentgateway-mumbai"
+  model_routes = jsondecode(file("${path.module}/../runtime/models.json"))
   trust = jsonencode({
     Version = "2012-10-17"
     Statement = [{
@@ -36,7 +37,7 @@ resource "aws_iam_role_policy" "invoke" {
     Statement = [{
       Effect    = "Allow"
       Action    = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
-      Resource  = "arn:aws:bedrock:ap-south-1::foundation-model/${var.bedrock_model}"
+      Resource  = [for route in local.model_routes : "arn:aws:bedrock:ap-south-1::foundation-model/${route.model}" if route.region == "ap-south-1"]
       Condition = { StringEquals = { "aws:RequestedRegion" = "ap-south-1" } }
     }]
   })

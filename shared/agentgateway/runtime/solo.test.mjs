@@ -32,7 +32,8 @@ test('only bounded chat reaches the gateway, with no spoofed client attribution'
     assert.equal((await send(...args)).status, 400);
   }
   assert.equal(calls.length, 0);
-  for (const model of ['bedrock-chat', 'vertex-chat']) assert.equal((await send(model, 16)).status, 200);
+  for (const model of ['bedrock-chat', 'vertex-chat'])
+    assert.equal((await send(model, 16)).status, 200);
   assert.equal(calls.length, 2);
   assert.equal(calls[0].url, 'http://127.0.0.1:4000/v1/chat/completions');
   assert.equal(calls[0].options.headers.authorization, 'Bearer synthetic');
@@ -152,4 +153,53 @@ test('only authenticated same-origin requests reach editable gateway resources',
   assert.equal(calls[0][0], 'http://127.0.0.1:15000/api/' + resource);
   assert.equal(calls[0][1], 'PUT');
   assert.equal(calls[0][2].cookie, undefined);
+});
+
+test('Mumbai aliases route by name and report uncached USD token rates', async (t) => {
+  const cases = [
+    ['bedrock-gpt-oss-120b', 'openai.gpt-oss-120b-1:0', 0.18, 0.71],
+    ['bedrock-gemma-4b', 'google.gemma-3-4b-it', 0.05, 0.09],
+    ['vertex-flash', 'google/gemini-3.5-flash', 1.65, 9.9],
+    ['vertex-flash-2-5', 'google/gemini-2.5-flash', 0.3, 2.5],
+    ['bedrock-kimi-k2-5', 'moonshotai.kimi-k2.5', 0.72, 3.6],
+    ['bedrock-ministral-3b', 'mistral.ministral-3-3b-instruct', 0.12, 0.12],
+    ['bedrock-qwen-32b', 'qwen.qwen3-32b-v1:0', 0.18, 0.71],
+  ];
+  const models = cases.map(([name, model]) => ({
+    name,
+    params: { model },
+    provider: name.startsWith('vertex-') ? 'openai' : 'bedrock',
+  }));
+  const server = createServer(
+    handler(false, async (url, init) => {
+      if (url.endsWith('/completions'))
+        return Response.json({ model: JSON.parse(init.body).model });
+      if (url.endsWith('/runtime'))
+        return Response.json({ build: { version: 'test' }, configReload: { synchronized: true } });
+      if (url.endsWith('/ready')) return new Response('ok');
+      return Response.json({ llm: { models, policies: { localRateLimit: [] } } });
+    }),
+  );
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const overview = async () => (await (await fetch(base + '/console/api/overview')).json()).routes;
+  for (const [name, model, input, output] of cases) {
+    const response = await fetch(base + '/v1/chat/completions', {
+      method: 'POST',
+      headers: { authorization: 'Bearer synthetic', 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model: name,
+        max_tokens: 64,
+        messages: [{ role: 'user', content: 'ok' }],
+      }),
+    });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).model, name);
+    const row = (await overview()).find((r) => r.name === name);
+    assert.equal(row.region, name.startsWith('vertex-') ? 'asia-south1' : 'ap-south-1');
+    assert.deepEqual(row.usdPerMillion, { input, output });
+  }
+  models[0].params.model = 'unknown';
+  assert.equal((await overview())[0].usdPerMillion, null);
 });
