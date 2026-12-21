@@ -6,9 +6,9 @@ class OperatorTests(unittest.TestCase):
     def test_root_is_never_an_accepted_foundation_operator(self):
         self.assertIsNone(operator.role_chain({"Account": operator.MANAGEMENT_ACCOUNT, "Arn": "arn:aws:iam::329930151578:root"}, "foundation"))
 
-    def test_read_only_member_cannot_load_credentials_or_start_bootstrap(self):
+    def test_read_only_member_cannot_load_credentials_or_start_gateway(self):
         with self.assertRaisesRegex(RuntimeError, "does not match"):
-            operator.operator_environment("bootstrap", "synthetic", "member", read=lambda command: {"Account": operator.PRODUCTION_ACCOUNT, "Arn": "arn:aws:sts::838547582458:assumed-role/ReadOnly/synthetic"}, capture=lambda command: self.fail("must not load secrets"))
+            operator.operator_environment("gateway", "synthetic", "member", read=lambda command: {"Account": operator.PLATFORM_ACCOUNT, "Arn": "arn:aws:sts::916521377677:assumed-role/ReadOnly/synthetic"}, capture=lambda command: self.fail("must not load secrets"))
 
     def test_gcp_uses_existing_identity_and_only_passes_token_in_child_environment(self):
         commands = []
@@ -24,13 +24,15 @@ class OperatorTests(unittest.TestCase):
         self.assertNotIn("TF_LOG", env)
         self.assertNotIn("synthetic-short-lived-token", str(commands))
 
-    def test_dns_reuses_supplied_cloudflare_credential_without_reading_another_source(self):
-        env = operator.operator_environment("dns", "synthetic-management", "foundation", read=lambda command: {"Account": operator.MANAGEMENT_ACCOUNT}, capture=lambda command: self.fail("already supplied"), base={"CLOUDFLARE_API_TOKEN": "synthetic-dns-token"})
-        self.assertEqual(env["CLOUDFLARE_API_TOKEN"], "synthetic-dns-token")
-        self.assertEqual(env["TF_VAR_deployment_auth_mode"], "foundation")
+    def test_no_legacy_dns_or_agentcore_delivery(self):
+        for stack in ("dns", "bootstrap", "organization"):
+            with self.assertRaises(RuntimeError):
+                operator.operator_environment(stack, "synthetic", "foundation",
+                    read=lambda command: {"Account": operator.MANAGEMENT_ACCOUNT},
+                    capture=lambda command: self.fail("must not load secrets"))
 
     def test_direct_mode_never_assumes_a_role_twice(self):
-        identity = {"Account": operator.PRODUCTION_ACCOUNT, "Arn": "arn:aws:sts::838547582458:assumed-role/agentgateway-production-deploy/synthetic"}
+        identity = {"Account": operator.PLATFORM_ACCOUNT, "Arn": "arn:aws:sts::916521377677:assumed-role/agentgateway-platform-deploy/synthetic"}
         self.assertEqual(operator.role_chain(identity, "direct"), [])
         self.assertIsNone(operator.role_chain(identity, "foundation"))
 

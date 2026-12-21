@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import unittest
 from pathlib import Path
 
@@ -10,8 +11,8 @@ spec.loader.exec_module(delivery)
 class DeliveryTests(unittest.TestCase):
     def test_apply_requires_exact_stack_and_commit_authorization(self):
         with self.assertRaises(ValueError):
-            delivery.authorize('organization', 'a' * 40, 'yes')
-        delivery.authorize('organization', 'a' * 40, 'organization ' + 'a' * 40)
+            delivery.authorize('gateway', 'a' * 40, 'yes')
+        delivery.authorize('gateway', 'a' * 40, 'gateway ' + 'a' * 40)
 
     def test_unknown_stack_and_non_main_source_fail_closed(self):
         with self.assertRaises(ValueError):
@@ -21,18 +22,18 @@ class DeliveryTests(unittest.TestCase):
 
     def test_configuration_uses_explicit_role_and_direct_auth(self):
         config, role = delivery.configuration('gateway', 'refs/heads/main',
-            '{"gateway": {"require_vertex": true}}',
-            '{"gateway": "arn:aws:iam::838547582458:role/gateway-plan"}')
-        self.assertEqual(config, {'require_vertex': True, 'deployment_auth_mode': 'direct'})
-        self.assertEqual(role, 'arn:aws:iam::838547582458:role/gateway-plan')
+            '{"gateway": {"vertex_model": "google/gemini-3.5-flash-lite"}}',
+            '{"gateway": "arn:aws:iam::916521377677:role/gateway-plan"}')
+        self.assertEqual(config, {'vertex_model': 'google/gemini-3.5-flash-lite', 'deployment_auth_mode': 'direct'})
+        self.assertEqual(role, 'arn:aws:iam::916521377677:role/gateway-plan')
 
     def test_missing_configuration_names_only_the_missing_variable(self):
-        with self.assertRaisesRegex(ValueError, 'AGENTGATEWAY_CONFIG.*bootstrap'):
-            delivery.configuration('bootstrap', 'refs/heads/main', '', '{}')
+        with self.assertRaisesRegex(ValueError, 'AGENTGATEWAY_CONFIG.*gcp'):
+            delivery.configuration('gcp', 'refs/heads/main', '', '{}')
 
     def test_missing_role_names_the_stack_and_target_account(self):
-        with self.assertRaisesRegex(ValueError, 'AGENTGATEWAY_ROLES.*bootstrap.*838547582458'):
-            delivery.configuration('bootstrap', 'refs/heads/main', '{"bootstrap":{}}', '')
+        with self.assertRaisesRegex(ValueError, 'AGENTGATEWAY_ROLES.*gcp.*916521377677'):
+            delivery.configuration('gcp', 'refs/heads/main', '{"gcp":{}}', '')
 
     def test_configuration_failure_is_actionable_without_exposing_values(self):
         import os
@@ -41,13 +42,13 @@ class DeliveryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             summary = Path(tmp) / 'summary.md'
             result = subprocess.run(['python3', str(Path(__file__).with_name('agentgateway_delivery.py')), 'configure'],
-                env={**os.environ, 'STACK': 'bootstrap', 'GITHUB_SHA': 'a' * 40, 'GITHUB_RUN_ID': '123',
-                     'GITHUB_REF': 'refs/heads/main', 'CONFIG': '{"bootstrap":{"not_a_real_secret":"withheld-synthetic-value"}}',
+                env={**os.environ, 'STACK': 'gcp', 'GITHUB_SHA': 'a' * 40, 'GITHUB_RUN_ID': '123',
+                     'GITHUB_REF': 'refs/heads/main', 'CONFIG': '{"gcp":{"not_a_real_secret":"withheld-synthetic-value"}}',
                      'ROLES': '', 'GITHUB_STEP_SUMMARY': str(summary)}, text=True, capture_output=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('AGENTGATEWAY_ROLES', result.stderr)
             self.assertNotIn('withheld-synthetic-value', result.stderr)
-            self.assertIn('bootstrap', summary.read_text())
+            self.assertIn('gcp', summary.read_text())
             self.assertNotIn('withheld-synthetic-value', summary.read_text())
 
     def test_missing_or_wrong_account_role_is_rejected(self):
@@ -55,10 +56,13 @@ class DeliveryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 delivery.configuration('gateway', 'refs/heads/main', '{"gateway":{}}', roles)
 
-    def test_bootstrap_uses_existing_member_identity(self):
-        config, _ = delivery.configuration('bootstrap', 'refs/heads/main',
-            '{"bootstrap":{}}', '{"bootstrap":"arn:aws:iam::838547582458:role/foundation-bootstrap"}')
-        self.assertEqual(config['deployment_auth_mode'], 'member')
+    def test_only_platform_and_federation_stacks(self):
+        self.assertEqual(delivery.STACKS, {'gateway':'shared/agentgateway/solo','gcp':'shared/agentgateway/gcp'})
+        for account in ['737498657979','838547582458','329930151578']:
+            for stack in delivery.STACKS:
+                with self.assertRaises(ValueError):
+                    delivery.configuration(stack, 'refs/heads/main', json.dumps({stack:{}}),
+                        json.dumps({stack:f'arn:aws:iam::{account}:role/gateway-plan'}))
 
     def test_apply_rejects_missing_reviewers_or_wrong_branch_protection(self):
         for protection in [{}, {'protection_rules': [{'type': 'required_reviewers', 'reviewers': []}]}]:

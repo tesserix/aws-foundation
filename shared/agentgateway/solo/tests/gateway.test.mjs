@@ -1,0 +1,169 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { generateKeyPairSync, sign } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8' }).trim();
+const image = readFileSync(new URL('../image.txt', import.meta.url), 'utf8').trim();
+const config = JSON.parse(
+  readFileSync(new URL('../config.json', import.meta.url), 'utf8')
+    .replaceAll('CLIENT_ID', "test-client','second-client")
+    .replaceAll('BEDROCK_MODEL', 'openai.gpt-oss-20b-1:0')
+    .replaceAll('VERTEX_MODEL', 'google/test'),
+);
+test('stable gateway supports both backends and enforces the production policy', async (t) => {
+  assert.match(image, /^cr\.agentgateway\.dev\/agentgateway:v[0-9.]+@sha256:[a-f0-9]{64}$/);
+  const { policies, models } = config.llm;
+  assert.equal(models[0].provider, 'bedrock');
+  assert.equal(models[0].params.awsRegion, 'ap-south-1');
+  assert.equal(models[1].params.baseUrl, 'http://127.0.0.1:8081/v1');
+  assert.deepEqual(
+    policies.localRateLimit.map((l) => [l.key, l.type, l.maxTokens]),
+    [
+      ['jwt.client_id', 'requests', 60],
+      ['jwt.client_id', 'tokens', 50000],
+    ],
+  );
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'test', alg: 'RS256', use: 'sig' };
+  const jwt = policies.jwtAuth;
+  assert.equal(jwt.mode, 'strict');
+  assert.equal(jwt.jwks.url, 'https://auth.tesserix.app/oauth/v2/keys');
+  jwt.jwks = JSON.stringify({ keys: [jwk] });
+  const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  function token(client, aud = jwt.audiences[0]) {
+    const data =
+      encode({ alg: 'RS256', kid: 'test' }) +
+      '.' +
+      encode({
+        iss: jwt.issuer,
+        aud,
+        sub: client,
+        client_id: client,
+        exp: Math.floor(Date.now() / 1000) + 90,
+      });
+    return data + '.' + sign('sha256', Buffer.from(data), privateKey).toString('base64url');
+  }
+  assert.equal(models[0].params.baseUrl, undefined);
+  models[0].params.baseUrl = 'http://127.0.0.1:8082';
+  policies.localRateLimit[0].maxTokens = 3;
+  policies.localRateLimit[0].tokensPerFill = 3;
+  const id = docker(
+    'run',
+    '--rm',
+    '-d',
+    '--read-only',
+    '--user',
+    '10001:10001',
+    '-p',
+    '127.0.0.1::4000',
+    '-p',
+    '127.0.0.1::8080',
+    '-e',
+    'AWS_ACCESS_KEY_ID=synthetic',
+    '-e',
+    'AWS_SECRET_ACCESS_KEY=synthetic',
+    image,
+    '-c',
+    JSON.stringify(config),
+  );
+  t.after(() => docker('stop', id));
+  // ECS task containers share localhost. Exercise the actual HTTP adapter with
+  // an isolated Google transport. No AWS or Google credentials enter this test.
+  const mock = `
+    import { createServer } from 'node:http';
+    import { handler } from './solo.mjs';
+    createServer(handler(false)).listen(8080);
+    createServer(async (req,res)=>{
+      const chunks=[];
+      for await (const part of req) chunks.push(part);
+      const body=JSON.parse(Buffer.concat(chunks).toString());
+      if (!req.headers.authorization?.includes('/ap-south-1/bedrock/aws4_request') ||
+          req.url !== '/openai/v1/chat/completions' || body.model !== 'openai.gpt-oss-20b-1:0') {
+        return res.writeHead(403).end();
+      }
+      res.writeHead(200,{'content-type':'application/json'});
+      res.end(JSON.stringify({id:'test',model:body.model,object:'chat.completion',created:1,
+        choices:[{index:0,message:{role:'assistant',content:'bedrock reply'},finish_reason:'stop'}],
+        usage:{prompt_tokens:2,completion_tokens:2,total_tokens:4}}));
+    }).listen(8082,'127.0.0.1');
+    createServer(handler(true, async (url, options) => {
+      if (url !== 'https://asia-south1-aiplatform.googleapis.com/v1beta1/projects/tesseracthub-480811/locations/asia-south1/endpoints/openapi/chat/completions'
+        || options.headers.authorization !== 'Bearer fixture'
+        || JSON.parse(options.body).response_format?.type !== 'json_schema'
+        || JSON.parse(options.body).model !== 'google/test') throw new Error('routing');
+      return Response.json({id:'test',model:'google/test',object:'chat.completion',created:1,
+        choices:[{index:0,message:{role:'assistant',content:'synthetic reply'},finish_reason:'stop'}],
+        usage:{prompt_tokens:3,completion_tokens:2,total_tokens:5}});
+    }, async ()=>'fixture')).listen(8081,'127.0.0.1');
+  `;
+  const adapter = docker(
+    'run',
+    '--rm',
+    '-d',
+    '--read-only',
+    '--network',
+    'container:' + id,
+    '-e',
+    'VERTEX_MODEL=google/test',
+    '--entrypoint',
+    'node',
+    'roamie-solo-adapter:check',
+    '--input-type=module',
+    '-e',
+    mock,
+  );
+  t.after(() => docker('stop', '-t', '1', adapter));
+  await delay(1500);
+  const url = 'http://' + docker('port', id, '4000') + '/v1/chat/completions';
+  const status = async (bearer) =>
+    (
+      await fetch(url, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(bearer ? { authorization: 'Bearer ' + bearer } : {}),
+        },
+        body: JSON.stringify({
+          model: 'not-approved',
+          messages: [{ role: 'user', content: 'synthetic' }],
+          max_tokens: 4,
+        }),
+      })
+    ).status;
+  assert.equal(await status(), 401);
+  assert.equal(await status(token('test-client', 'wrong')), 401);
+  assert.equal(await status(token('unapproved')), 403);
+  const approved = token('test-client');
+  const vertex = await fetch('http://' + docker('port', id, '8080') + '/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + approved },
+    body: JSON.stringify({
+      model: 'vertex-chat',
+      response_format: {
+        type: 'json_schema',
+        json_schema: { name: 'result', schema: { type: 'object', properties: {} }, strict: false },
+      },
+      messages: [{ role: 'user', content: 'synthetic' }],
+      max_tokens: 4,
+    }),
+  });
+  assert.equal(vertex.status, 200);
+  assert.equal((await vertex.json()).choices[0].message.content, 'synthetic reply');
+  const bedrock = await fetch('http://' + docker('port', id, '8080') + '/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + approved },
+    body: JSON.stringify({
+      model: 'bedrock-chat',
+      messages: [{ role: 'user', content: 'synthetic' }],
+      max_tokens: 4,
+    }),
+  });
+  assert.equal(bedrock.status, 200);
+  assert.equal((await bedrock.json()).choices[0].message.content, 'bedrock reply');
+  assert.equal(await status(approved), 404);
+  assert.equal(await status(approved), 429);
+  assert.equal(await status(token('second-client')), 404);
+});
