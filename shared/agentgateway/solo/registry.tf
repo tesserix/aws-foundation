@@ -21,8 +21,9 @@ variable "registry" {
   }
 }
 locals {
+  gateway_catalog_path = "^/v0/(skills|agents|tools|mcpservers|prompts|blueprints|workflows)(/[^/]+)?$"
   catalog_paths = [
-    "^/((assets|v0)/.*|oauth2/idpresponse|settings/api-credentials|onboarding)?$",
+    "^/((assets|v0)/.*|oauth2/idpresponse|settings/api-credentials|onboarding|healthz)?$",
     "^/(skills|agents|tools|mcpservers|prompts|blueprints|workflows)(/[^/]+)?/?$"
   ]
   registry_environment = {
@@ -250,5 +251,49 @@ resource "aws_security_group" "publisher" {
     from_port   = 8443
     to_port     = 8443
     cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+
+# One catalog behind both names. No copies, write access or publishing grants.
+resource "aws_lb_listener_rule" "gateway_catalog" {
+  count        = local.registry_count
+  listener_arn = aws_lb_listener.tls.arn
+  priority     = 12
+  action {
+    type  = "authenticate-cognito"
+    order = 1
+    authenticate_cognito {
+      user_pool_arn                       = "arn:aws:cognito-idp:ap-south-1:916521377677:userpool/ap-south-1_aOLumCLlG"
+      user_pool_client_id                 = var.browser_client_id
+      user_pool_domain                    = "tesserix-platform-agents"
+      authentication_request_extra_params = { identity_provider = "Google" }
+      session_cookie_name                 = "GatewaySession"
+      session_timeout                     = 3600
+      scope                               = "openid email profile"
+      on_unauthenticated_request          = "authenticate"
+    }
+  }
+  action {
+    order            = 2
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.registry[0].arn
+  }
+  condition {
+    host_header { values = ["agentgateway.tesserix.app"] }
+  }
+  condition {
+    http_request_method { values = ["GET"] }
+  }
+  condition {
+    path_pattern { regex_values = [local.gateway_catalog_path] }
+  }
+  transform {
+    type = "host-header-rewrite"
+    host_header_rewrite_config {
+      rewrite {
+        regex   = "^agentgateway[.]tesserix[.]app(:443)?$"
+        replace = "aregistry.tesserix.app"
+      }
+    }
   }
 }
