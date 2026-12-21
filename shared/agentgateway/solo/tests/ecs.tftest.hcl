@@ -180,3 +180,8 @@ run "cutover_opens_only_authenticated_tls" {
     error_message = "Do not expose publisher, admin or task ports during HTTPS cutover."
   }
 }
+
+run "short_cognito_identifier" {
+  command = plan
+  variables { clients = { weather = "abc1234512345678901234567" } }
+}
