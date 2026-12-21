@@ -23,11 +23,11 @@ locals {
     AUTO_MIGRATE        = "false"
     STORE_BACKEND       = "postgres"
     AUTH_MODE           = "jwks"
-    AUTH_ISSUER         = "https://auth.tesserix.app"
-    AUTH_JWKS_URL       = "https://auth.tesserix.app/oauth/v2/keys"
-    AUTH_AUDIENCE       = "386930054896026901"
-    AUTH_GROUPS_CLAIM   = "urn:zitadel:iam:org:project:386930054896026901:roles"
-    AUTH_TENANT_CLAIM   = "urn:zitadel:iam:org:id"
+    AUTH_ISSUER         = "https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_aOLumCLlG"
+    AUTH_JWKS_URL       = "https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_aOLumCLlG/.well-known/jwks.json"
+    AUTH_AUDIENCE       = var.browser_client_id
+    AUTH_GROUPS_CLAIM   = "cognito:groups"
+    AUTH_TENANT_CLAIM   = "custom:tenant"
     AUTH_ANONYMOUS_ROLE = "read"
     AUTH_TRUSTED_PROXY  = "false"
     SIGNING_DEV         = "false"
@@ -99,6 +99,21 @@ resource "aws_lb_listener_rule" "catalog" {
   listener_arn = aws_lb_listener.tls.arn
   priority     = 21
   action {
+    type  = "authenticate-cognito"
+    order = 1
+    authenticate_cognito {
+      user_pool_arn                       = "arn:aws:cognito-idp:ap-south-1:916521377677:userpool/ap-south-1_aOLumCLlG"
+      user_pool_client_id                 = var.browser_client_id
+      user_pool_domain                    = "tesserix-platform-agents"
+      authentication_request_extra_params = { identity_provider = "Google" }
+      session_cookie_name                 = "RegistrySession"
+      session_timeout                     = 3600
+      scope                               = "openid email profile"
+      on_unauthenticated_request          = "authenticate"
+    }
+  }
+  action {
+    order            = 2
     type             = "forward"
     target_group_arn = aws_lb_target_group.registry[0].arn
   }
@@ -106,7 +121,7 @@ resource "aws_lb_listener_rule" "catalog" {
     host_header { values = ["aregistry.tesserix.app"] }
   }
   condition {
-    path_pattern { values = ["/", "/assets/*", "/v0/*"] }
+    path_pattern { regex_values = ["^/((assets|v0)/.*|oauth2/idpresponse)?$"] }
   }
   condition {
     http_request_method { values = ["GET"] }

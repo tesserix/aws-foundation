@@ -17,12 +17,12 @@ old Sydney DNS stack. The dispatch workflow allows only `solo/` and `gcp/`.
 
 | Request | Result |
 | --- | --- |
-| GET / | Readiness status only. No console, keys or model data. |
+| GET / | Google login via Cognito, followed by readiness status. No console, keys or model data. |
 | POST /v1/chat/completions | Authenticated JSON chat with a model alias, messages and an integer max_tokens of 1–4096. Optional temperature and stream. The Vertex alias also accepts response_format for an object JSON schema. |
 | Other paths | Denied. Admin and metrics ports stay private. |
 
 Use a different approved machine identity per product and environment.
-The gateway verifies the issuer, audience and signature, allowlists client_id
+The gateway verifies the Cognito issuer, access token type, scope and signature, allowlists client_id
 and removes the bearer token. The task signs Bedrock calls with AWS credentials.
 Vertex uses the platform task role and Google federation. No static provider keys.
 The public hostname must never be wired to the gateway's local admin interface.

@@ -20,13 +20,14 @@ override_data {
   values = { availability_zone = "ap-south-1b", vpc_id = "vpc-11111111111111111" }
 }
 variables {
-  clients         = { platform = "123456789012345678", development = "123456789012345679" }
-  vertex_model    = "google/gemini-3.5-flash-lite"
-  bedrock_model   = "openai.gpt-oss-20b-1:0"
-  adapter_image   = "916521377677.dkr.ecr.ap-south-1.amazonaws.com/agentgateway-adapter@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-  public_subnets  = ["subnet-33333333333333333", "subnet-44444444444444444"]
-  certificate_arn = "arn:aws:acm:ap-south-1:916521377677:certificate/11111111-1111-1111-1111-111111111111"
-  ingress_cidrs   = ["192.0.2.1/32"]
+  browser_client_id = "xyz12345123456789012345678"
+  clients           = { platform = "abc12345123456789012345678", development = "abc12345123456789012345679" }
+  vertex_model      = "google/gemini-3.5-flash-lite"
+  bedrock_model     = "openai.gpt-oss-20b-1:0"
+  adapter_image     = "916521377677.dkr.ecr.ap-south-1.amazonaws.com/agentgateway-adapter@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  public_subnets    = ["subnet-33333333333333333", "subnet-44444444444444444"]
+  certificate_arn   = "arn:aws:acm:ap-south-1:916521377677:certificate/11111111-1111-1111-1111-111111111111"
+  ingress_cidrs     = ["192.0.2.1/32"]
 }
 run "private_mumbai_service" {
   command = plan
@@ -66,7 +67,7 @@ run "deny_product_image" {
 }
 run "reject_shared_identity" {
   command = plan
-  variables { clients = { development = "123456789012345678", production = "123456789012345678" } }
+  variables { clients = { development = "abc12345123456789012345678", production = "abc12345123456789012345678" } }
   expect_failures = [var.clients]
 }
 run "platform_network_contract" {
@@ -108,6 +109,8 @@ run "registry_isolated_publisher" {
   assert {
     condition = (
       length(aws_security_group.publisher) == 0 &&
+      aws_lb_listener_rule.catalog[0].action[0].type == "authenticate-cognito" &&
+      aws_lb_listener_rule.readiness.action[0].type == "authenticate-cognito" &&
       local.registry_environment.AUTH_MODE == "jwks" &&
       local.registry_environment.AUTO_MIGRATE == "false" &&
       length(aws_subnet.workload) == 4 &&
@@ -141,5 +144,17 @@ run "publisher_only_on_separate_port" {
   assert {
     condition     = one(aws_security_group.publisher[0].ingress).from_port == 8443 && one(aws_security_group.publisher[0].ingress).to_port == 8443 && alltrue([for rule in aws_security_group.edge.ingress : !contains(rule.cidr_blocks, "0.0.0.0/0")])
     error_message = "The GitHub runner exception must never expose the chat or catalog listener."
+  }
+}
+
+run "browser_callback_and_cognito_egress" {
+  command = plan
+  assert {
+    condition = (
+      anytrue([for c in aws_lb_listener_rule.readiness.condition : try(contains(one(c.path_pattern).values, "/oauth2/idpresponse"), false)]) &&
+      aws_vpc_security_group_egress_rule.cognito.from_port == 443 &&
+      aws_vpc_security_group_egress_rule.cognito.to_port == 443
+    )
+    error_message = "Allow the ALB to process Google's Cognito callback and reach the token endpoint."
   }
 }

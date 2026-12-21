@@ -25,9 +25,9 @@ the Sydney SCP exception or a product deployment role.
    as context. Scan and publish in the platform repository `agentgateway-adapter`.
    Pin the ECR digest. Require an issued Mumbai ACM certificate covering
    `agentgateway.tesserix.app`, and restrict ingress to approved probe /32s.
-4. Restore and confirm the configured issuer at `https://auth.tesserix.app`,
-   its discovery document, JWKS endpoint and audience. Issue distinct machine
-   clients. No access tokens, credentials or plan values belong in GitHub logs.
+4. Verify the Platform Cognito stack and Google redirect as described in
+   [the identity runbook](../../shared/agentgateway/identity/README.md).
+   Use the browser client only for ALB login and separate client IDs for machine access.
 5. Use main-only environment protection and an independent production reviewer.
    Supply environment-specific `AGENTGATEWAY_ROLES` maps keyed by `gcp` and
    `gateway` for least-privilege platform OIDC plan and deployment roles with
@@ -49,7 +49,7 @@ must trust only the platform Vertex task role. The ECS stack owns both container
 in one service and starts two private tasks. Neither stack changes public DNS.
 
 Use the ALB probe origin with TLS SNI and Host set to agentgateway.tesserix.app.
-Require two healthy targets, root readiness, 401 for missing or invalid tokens,
+Require two healthy targets, Google sign-in at the root, 401 for missing or invalid tokens,
 403 for an unauthorized client, 429 at quota and independent capacity for a
 second client. Send tiny synthetic prompts through both aliases. Verify model
 IDs, Mumbai region, output limits, usage, Google credential refresh and no
