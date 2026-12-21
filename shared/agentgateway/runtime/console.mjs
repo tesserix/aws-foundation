@@ -1,0 +1,107 @@
+import { readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+
+const instance = randomUUID().slice(0, 8);
+const counts = new Map();
+export function record(model, status) {
+  const row = counts.get(model) ?? { requests: 0, limited: 0, errors: 0 };
+  row.requests++;
+  if (status === 429) row.limited++;
+  else if (status >= 400) row.errors++;
+  counts.set(model, row);
+}
+
+const types = {
+  js: 'text/javascript',
+  css: 'text/css',
+  woff2: 'font/woff2',
+  svg: 'image/svg+xml',
+  png: 'image/png',
+};
+async function asset(path, res) {
+  const match =
+    /^\/console\/(assets\/[a-zA-Z0-9_.-]+\.(js|css|woff2|svg|png)|favicon\.svg|LICENSE)$/.exec(path);
+  if (!match && path !== '/') return res.writeHead(404).end();
+  const file = match ? match[1] : 'index.html';
+  const type = match
+    ? (types[match[2]] ?? (file === 'LICENSE' ? 'text/plain' : types.svg))
+    : 'text/html';
+  const data = await readFile(new URL('./dist/' + file, import.meta.url)).catch((e) => {
+    if (e.code !== 'ENOENT') throw e;
+  });
+  if (!data) return res.writeHead(404).end();
+  res.setHeader('content-type', type);
+  res.setHeader(
+    'content-security-policy',
+    "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self' data:; img-src 'self' data:",
+  );
+  res.end(data);
+}
+
+export async function consoleGet(req, res, send) {
+  res.setHeader('x-content-type-options', 'nosniff');
+  res.setHeader('referrer-policy', 'no-referrer');
+  const path = req.url.split('?')[0];
+  if (
+    ![
+      '/console/api/overview',
+      '/console/api/runtime',
+      '/console/api/config',
+      '/console/api/config/effective',
+    ].includes(path)
+  ) {
+    return asset(path, res);
+  }
+  // Never forward browser paths, cookies, headers or raw configuration to/from admin.
+  const get = async (endpoint) => {
+    const response = await send('http://127.0.0.1:15000/api/' + endpoint, {
+      redirect: 'error',
+      signal: AbortSignal.timeout(2500),
+    });
+    if (!response.ok) throw Error('Gateway unavailable');
+    return response.json();
+  };
+  res.setHeader('content-type', 'application/json');
+  if (path.endsWith('/runtime')) {
+    const { build, configReload } = await get('runtime');
+    return res.end(
+      JSON.stringify({
+        build: { version: build.version },
+        ui: { gatewayMode: 'standalone', configStoreMode: 'readOnly' },
+        config: { llm: true },
+        configReload: { synchronized: configReload.synchronized, lastError: null },
+      }),
+    );
+  }
+  const { llm } = await get('config/effective');
+  const models = llm.models
+    .filter((m) => ['bedrock-chat', 'vertex-chat'].includes(m.name))
+    .map(({ name, provider, params }) => ({ name, provider, params: { model: params.model } }));
+  if (!path.endsWith('/overview')) return res.end(JSON.stringify({ llm: { models } }));
+  const { build, configReload } = await get('runtime');
+  const health = await send('http://127.0.0.1:15021/healthz/ready', {
+    signal: AbortSignal.timeout(2000),
+  });
+  await health.body?.cancel();
+  const routes = models.map(({ name, params }) => ({
+    name,
+    model: params.model,
+    region: name === 'vertex-chat' ? 'asia-south1' : 'ap-south-1',
+    ...(counts.get(name) ?? { requests: 0, limited: 0, errors: 0 }),
+  }));
+  const limits = llm.policies.localRateLimit.map(({ type, maxTokens, fillInterval }) => ({
+    type,
+    maxTokens,
+    fillInterval,
+  }));
+  res.end(
+    JSON.stringify({
+      instance,
+      version: build.version,
+      ready: health.ok,
+      synced: configReload.synchronized,
+      routes,
+      limits,
+    }),
+  );
+}

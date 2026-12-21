@@ -1,0 +1,154 @@
+.platform {
+  height: 100dvh;
+  overflow: auto;
+  background: var(--bg);
+  color: var(--text);
+  font:
+    15px/1.55 'Geist Sans',
+    sans-serif;
+}
+.platform nav,
+.platform nav > *,
+.platform .heading,
+.platform .heading button,
+.platform .health,
+.platform .counts {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.platform nav {
+  padding: 16px max(4%, calc((100% - 1100px) / 2));
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.platform .brand {
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.7px;
+  margin-right: 18px;
+}
+.platform .brand img {
+  width: 30px;
+}
+.platform nav a {
+  margin-left: auto;
+  color: var(--text);
+  text-decoration: none;
+}
+.platform nav button,
+.platform .heading button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 9px;
+  cursor: pointer;
+}
+.platform nav button:hover,
+.platform nav [aria-pressed='true'],
+.platform .heading button:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.platform main {
+  max-width: 1100px;
+  width: 92%;
+  margin: 4vh auto 70px;
+}
+.platform .heading {
+  justify-content: space-between;
+}
+.platform .heading h1 {
+  font-size: clamp(26px, 4vw, 38px);
+  margin: 4px 0 8px;
+  letter-spacing: -1.5px;
+  font-weight: 650;
+}
+.platform .heading small {
+  color: var(--accent);
+  font-weight: 650;
+  letter-spacing: 1.6px;
+}
+.platform .health {
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.platform .up,
+.platform .down {
+  background: var(--ok-bg);
+  color: var(--ok);
+  padding: 4px 11px;
+  border-radius: 18px;
+}
+.platform .down {
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+.platform main > h2 {
+  margin: 32px 0 12px;
+  font-size: 19px;
+}
+.platform .routes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(345px, 100%), 1fr));
+  gap: 18px;
+}
+.platform .routes article,
+.platform .limits {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 24px;
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+}
+.platform .routes h3 {
+  margin: 10px 0 2px;
+  font-size: 23px;
+}
+.platform .routes small,
+.platform .counts,
+.platform main > p,
+.platform .limits p {
+  color: var(--muted);
+  font-size: 14px;
+}
+.platform .counts {
+  border-top: 1px solid var(--line);
+  margin-top: 22px;
+  padding-top: 14px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.platform .counts b {
+  display: block;
+  font-size: 22px;
+  color: var(--text);
+}
+.platform .limits p,
+.platform main > p {
+  margin: 12px 0;
+}
+.platform code,
+.platform .limits strong {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 650px) {
+  .platform .brand {
+    width: 100%;
+  }
+  .platform nav {
+    gap: 4px;
+    font-size: 13px;
+  }
+  .platform nav button {
+    padding: 7px;
+  }
+  .platform .routes article {
+    padding: 16px;
+  }
+}

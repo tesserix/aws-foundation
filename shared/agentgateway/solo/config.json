@@ -10,7 +10,7 @@
         "preserveToken": false
       },
       "authorization": { "rules": [
-        { "allow": "jwt.token_use == 'access' && jwt.scope == 'agentgateway/invoke' && jwt.client_id in ['CLIENT_ID'] && request.method == 'POST' && request.path == '/v1/chat/completions'" }
+        { "allow": "jwt.token_use == 'access' && ((jwt.scope == 'agentgateway/invoke' && jwt.client_id in ['CLIENT_ID']) || (jwt.client_id == 'BROWSER_APP' && request.headers['x-platform-console'] == '1' && jwt.scope.split(' ').exists(s, s == 'openid'))) && request.method == 'POST' && request.path == '/v1/chat/completions'" }
       ] },
       "localRateLimit": [
         { "key": "jwt.client_id", "type": "requests", "maxTokens": 60, "tokensPerFill": 60, "fillInterval": "60s" },

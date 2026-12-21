@@ -151,7 +151,8 @@ run "browser_callback_and_cognito_egress" {
   command = plan
   assert {
     condition = (
-      anytrue([for c in aws_lb_listener_rule.readiness.condition : try(contains(one(c.path_pattern).values, "/oauth2/idpresponse"), false)]) &&
+      anytrue([for c in aws_lb_listener_rule.readiness.condition : try(contains(one(c.path_pattern).regex_values, "^/(console/.*|oauth2/idpresponse)?$"), false)]) &&
+      anytrue([for c in aws_lb_listener_rule.readiness.condition : try(contains(one(c.http_request_method).values, "POST"), false)]) &&
       aws_vpc_security_group_egress_rule.cognito.from_port == 443 &&
       aws_vpc_security_group_egress_rule.cognito.to_port == 443
     )

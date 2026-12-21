@@ -7,7 +7,7 @@ locals {
       Condition = { StringEquals = { "aws:SourceAccount" = "916521377677" }, ArnLike = { "aws:SourceArn" = "arn:aws:ecs:ap-south-1:916521377677:*" } }
     }]
   })
-  config = replace(replace(replace(file("${path.module}/config.json"), "CLIENT_ID", join("','", values(var.clients))), "BEDROCK_MODEL", var.bedrock_model), "VERTEX_MODEL", var.vertex_model)
+  config = replace(replace(replace(replace(file("${path.module}/config.json"), "CLIENT_ID", join("','", values(var.clients))), "BEDROCK_MODEL", var.bedrock_model), "VERTEX_MODEL", var.vertex_model), "BROWSER_APP", var.browser_client_id)
   logging = {
     logDriver = "awslogs"
     options = {

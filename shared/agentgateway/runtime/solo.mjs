@@ -1,4 +1,5 @@
 // ECS shares localhost between the policy gateway and this adapter.
+import { consoleGet, record } from './console.mjs';
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -29,7 +30,7 @@ export function handler(internal, send = fetch, token = accessToken) {
     res.on('close', () => abort.abort());
     res.setHeader('cache-control', 'no-store');
     try {
-      if (!internal && req.method === 'GET' && ['/ready', '/'].includes(req.url)) {
+      if (!internal && req.method === 'GET' && req.url === '/ready') {
         const health = await send('http://127.0.0.1:15021/healthz/ready', {
           signal: AbortSignal.timeout(2000),
         });
@@ -37,8 +38,14 @@ export function handler(internal, send = fetch, token = accessToken) {
         res.writeHead(health.ok ? 200 : 503).end();
         return;
       }
-      if (req.method !== 'POST' || req.url !== '/v1/chat/completions') return res.writeHead(404).end();
-      if (!internal && !req.headers.authorization) return res.writeHead(401).end();
+      if (!internal && req.method === 'GET') return await consoleGet(req, res, send);
+      const browser = !internal && req.method === 'POST' && req.url === '/console/chat';
+      if (browser && req.headers.origin !== 'https://agentgateway.tesserix.app')
+        return res.writeHead(403).end();
+      const bearer = browser ? req.headers['x-amzn-oidc-accesstoken'] : req.headers.authorization;
+      if (!browser && (req.method !== 'POST' || req.url !== '/v1/chat/completions'))
+        return res.writeHead(404).end();
+      if (!internal && !bearer) return res.writeHead(401).end();
       const chunks = [];
       let size = 0;
       for await (const chunk of req) {
@@ -47,7 +54,7 @@ export function handler(internal, send = fetch, token = accessToken) {
         chunks.push(chunk);
       }
       const event = {
-        rawPath: req.url,
+        rawPath: browser ? '/v1/chat/completions' : req.url,
         requestContext: { http: { method: req.method } },
         headers: req.headers,
         body: Buffer.concat(chunks).toString('utf8'),
@@ -61,6 +68,9 @@ export function handler(internal, send = fetch, token = accessToken) {
         });
       } else {
         const body = validateRequest(event, chat);
+        if (browser && (body.max_tokens > 1024 || body.stream || body.response_format))
+          return res.writeHead(400).end();
+        res.once('finish', () => record(body.model, res.statusCode));
         const format = body.response_format;
         if (
           format !== undefined &&
@@ -84,7 +94,12 @@ export function handler(internal, send = fetch, token = accessToken) {
           method: 'POST',
           redirect: 'error',
           signal: abort.signal,
-          headers: { authorization: req.headers.authorization, 'content-type': 'application/json' },
+          headers: {
+            'content-type': 'application/json',
+            ...(browser
+              ? { authorization: 'Bearer ' + bearer, 'x-platform-console': '1' }
+              : { authorization: bearer }),
+          },
           body: JSON.stringify(body),
         });
       }

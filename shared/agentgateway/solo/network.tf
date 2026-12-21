@@ -189,10 +189,10 @@ resource "aws_lb_listener_rule" "readiness" {
     host_header { values = ["agentgateway.tesserix.app"] }
   }
   condition {
-    path_pattern { values = ["/", "/oauth2/idpresponse"] }
+    path_pattern { regex_values = ["^/(console/.*|oauth2/idpresponse)?$"] }
   }
   condition {
-    http_request_method { values = ["GET"] }
+    http_request_method { values = ["GET", "POST"] }
   }
 }
 
