@@ -18,7 +18,7 @@ old Sydney DNS stack. The dispatch workflow allows only `solo/` and `gcp/`.
 | Request | Result |
 | --- | --- |
 | GET / | Readiness status only. No console, keys or model data. |
-| POST /v1/chat/completions | Authenticated JSON chat with a model alias, messages and an integer max_tokens of 1–4096. Optional temperature and stream. |
+| POST /v1/chat/completions | Authenticated JSON chat with a model alias, messages and an integer max_tokens of 1–4096. Optional temperature and stream. The Vertex alias also accepts response_format for an object JSON schema. |
 | Other paths | Denied. Admin and metrics ports stay private. |
 
 Use a different approved machine identity per product and environment.

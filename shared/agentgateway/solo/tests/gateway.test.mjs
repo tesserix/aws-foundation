@@ -92,6 +92,7 @@ test('stable gateway supports both backends and enforces the production policy',
     createServer(handler(true, async (url, options) => {
       if (url !== 'https://asia-south1-aiplatform.googleapis.com/v1beta1/projects/tesseracthub-480811/locations/asia-south1/endpoints/openapi/chat/completions'
         || options.headers.authorization !== 'Bearer fixture'
+        || JSON.parse(options.body).response_format?.type !== 'json_schema'
         || JSON.parse(options.body).model !== 'google/test') throw new Error('routing');
       return Response.json({id:'test',model:'google/test',object:'chat.completion',created:1,
         choices:[{index:0,message:{role:'assistant',content:'synthetic reply'},finish_reason:'stop'}],
@@ -141,6 +142,10 @@ test('stable gateway supports both backends and enforces the production policy',
     headers: { 'content-type': 'application/json', authorization: 'Bearer ' + approved },
     body: JSON.stringify({
       model: 'vertex-chat',
+      response_format: {
+        type: 'json_schema',
+        json_schema: { name: 'result', schema: { type: 'object', properties: {} }, strict: false },
+      },
       messages: [{ role: 'user', content: 'synthetic' }],
       max_tokens: 4,
     }),

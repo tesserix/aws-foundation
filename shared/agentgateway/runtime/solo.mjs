@@ -61,9 +61,21 @@ export function handler(internal, send = fetch, token = accessToken) {
         });
       } else {
         const body = validateRequest(event, chat);
+        const format = body.response_format;
+        if (
+          format !== undefined &&
+          (body.model !== 'vertex-chat' ||
+            format?.type !== 'json_schema' ||
+            format.json_schema?.schema?.type !== 'object' ||
+            !/^[A-Za-z0-9_-]{1,64}$/.test(format.json_schema?.name ?? ''))
+        )
+          return res.writeHead(400).end();
         if (
           Object.keys(body).some(
-            (key) => !['model', 'messages', 'max_tokens', 'temperature', 'stream'].includes(key),
+            (key) =>
+              !['model', 'messages', 'max_tokens', 'temperature', 'stream', 'response_format'].includes(
+                key,
+              ),
           )
         ) {
           return res.writeHead(400).end();
