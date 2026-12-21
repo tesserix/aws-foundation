@@ -15,13 +15,21 @@ const types = {
   js: 'text/javascript',
   css: 'text/css',
   woff2: 'font/woff2',
+  woff: 'font/woff',
+  ttf: 'font/ttf',
   svg: 'image/svg+xml',
   png: 'image/png',
 };
 async function asset(path, res) {
   const match =
-    /^\/console\/(assets\/[a-zA-Z0-9_.-]+\.(js|css|woff2|svg|png)|favicon\.svg|LICENSE)$/.exec(path);
-  if (!match && path !== '/') return res.writeHead(404).end();
+    /^\/console\/(assets\/[a-zA-Z0-9_.-]+\.(js|css|woff2|woff|ttf|svg|png)|favicon\.svg|LICENSE)$/.exec(
+      path,
+    );
+  if (
+    !match &&
+    !/^\/(platform|raw-config|cel|settings|(?:settings|llm|mcp|traffic)\/[a-z-]+)?$/.test(path)
+  )
+    return res.writeHead(404).end();
   const file = match ? match[1] : 'index.html';
   const type = match
     ? (types[match[2]] ?? (file === 'LICENSE' ? 'text/plain' : types.svg))
@@ -33,12 +41,12 @@ async function asset(path, res) {
   res.setHeader('content-type', type);
   res.setHeader(
     'content-security-policy',
-    "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self' data:; img-src 'self' data:",
+    "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; worker-src 'self' blob:; font-src 'self' data:; img-src 'self' data:",
   );
   res.end(data);
 }
 
-export async function consoleGet(req, res, send) {
+export async function consoleGet(req, res, send, verify) {
   res.setHeader('x-content-type-options', 'nosniff');
   res.setHeader('referrer-policy', 'no-referrer');
   const path = req.url.split('?')[0];
@@ -63,17 +71,22 @@ export async function consoleGet(req, res, send) {
   };
   res.setHeader('content-type', 'application/json');
   if (path.endsWith('/runtime')) {
-    const { build, configReload } = await get('runtime');
+    const { build, configReload, ui, config } = await get('runtime');
     return res.end(
       JSON.stringify({
-        build: { version: build.version },
-        ui: { gatewayMode: 'standalone', configStoreMode: 'readOnly' },
-        config: { llm: true },
+        build,
+        ui,
+        config,
         configReload: { synchronized: configReload.synchronized, lastError: null },
       }),
     );
   }
-  const { llm } = await get('config/effective');
+  const effective = await get(path === '/console/api/config' ? 'config' : 'config/effective');
+  const { llm } = effective;
+  if (!path.endsWith('/overview') && (await verify(req))) {
+    delete effective.config?.database;
+    return res.end(JSON.stringify(effective));
+  }
   const models = llm.models
     .filter((m) => ['bedrock-chat', 'vertex-chat'].includes(m.name))
     .map(({ name, provider, params }) => ({ name, provider, params: { model: params.model } }));

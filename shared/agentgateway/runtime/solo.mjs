@@ -1,4 +1,5 @@
 // ECS shares localhost between the policy gateway and this adapter.
+import { manage, verifiedBrowser } from './management.mjs';
 import { consoleGet, record } from './console.mjs';
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
@@ -23,7 +24,7 @@ async function accessToken() {
   return (await auth.getAccessToken()).token;
 }
 
-export function handler(internal, send = fetch, token = accessToken) {
+export function handler(internal, send = fetch, token = accessToken, verify = verifiedBrowser) {
   return async (req, res) => {
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), 110000);
@@ -38,7 +39,18 @@ export function handler(internal, send = fetch, token = accessToken) {
         res.writeHead(health.ok ? 200 : 503).end();
         return;
       }
-      if (!internal && req.method === 'GET') return await consoleGet(req, res, send);
+      if (
+        !internal &&
+        req.url.startsWith('/console/api/') &&
+        ![
+          '/console/api/runtime',
+          '/console/api/overview',
+          '/console/api/config',
+          '/console/api/config/effective',
+        ].includes(req.url)
+      )
+        return await manage(req, res, send, verify, abort.signal);
+      if (!internal && req.method === 'GET') return await consoleGet(req, res, send, verify);
       const browser = !internal && req.method === 'POST' && req.url === '/console/chat';
       if (browser && req.headers.origin !== 'https://agentgateway.tesserix.app')
         return res.writeHead(403).end();

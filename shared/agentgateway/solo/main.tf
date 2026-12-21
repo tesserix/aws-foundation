@@ -7,7 +7,14 @@ locals {
       Condition = { StringEquals = { "aws:SourceAccount" = "916521377677" }, ArnLike = { "aws:SourceArn" = "arn:aws:ecs:ap-south-1:916521377677:*" } }
     }]
   })
-  config = replace(replace(replace(replace(file("${path.module}/config.json"), "CLIENT_ID", join("','", values(var.clients))), "BEDROCK_MODEL", var.bedrock_model), "VERTEX_MODEL", var.vertex_model), "BROWSER_APP", var.browser_client_id)
+  baseline = replace(replace(replace(replace(file("${path.module}/config.json"), "CLIENT_ID", join("','", values(var.clients))), "BEDROCK_MODEL", var.bedrock_model), "VERTEX_MODEL", var.vertex_model), "BROWSER_APP", var.browser_client_id)
+  config = var.console_database == null ? local.baseline : jsonencode(merge(jsondecode(local.baseline), {
+    config = {
+      storage  = { mode = "hybrid" }
+      database = { url = "$GATEWAY_DATABASE_URL", maxConnections = 2 }
+      logging  = { database = { enabled = false } }
+    }
+  }))
   logging = {
     logDriver = "awslogs"
     options = {
@@ -45,11 +52,13 @@ resource "aws_iam_role_policy" "pull" {
   role = aws_iam_role.execution.name
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
       { Effect = "Allow", Action = "ecr:GetAuthorizationToken", Resource = "*" },
       { Effect = "Allow", Action = ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability"], Resource = "arn:aws:ecr:ap-south-1:916521377677:repository/agentgateway-adapter" },
       { Effect = "Allow", Action = ["logs:CreateLogStream", "logs:PutLogEvents"], Resource = "${aws_cloudwatch_log_group.gateway.arn}:*" }
-    ]
+      ], var.console_database == null ? [] : [
+      { Effect = "Allow", Action = "secretsmanager:GetSecretValue", Resource = var.console_database.secret_arn }
+    ])
   })
 }
 resource "aws_ecs_cluster" "solo" { name = local.name }
@@ -69,6 +78,7 @@ resource "aws_ecs_task_definition" "solo" {
     {
       name    = "solo", image = trimspace(file("${path.module}/image.txt")), essential = true,
       user    = "10001:10001", readonlyRootFilesystem = true,
+      secrets = var.console_database == null ? [] : [{ name = "GATEWAY_DATABASE_URL", valueFrom = var.console_database.secret_arn }]
       command = ["-c", local.config], logConfiguration = local.logging
     },
     {
@@ -76,6 +86,8 @@ resource "aws_ecs_task_definition" "solo" {
       user         = "1000:1000", readonlyRootFilesystem = true,
       portMappings = [{ containerPort = 8080 }], logConfiguration = local.logging,
       environment = [
+        { name = "BROWSER_APP", value = var.browser_client_id },
+        { name = "BEDROCK_MODEL", value = var.bedrock_model },
         { name = "VERTEX_MODEL", value = var.vertex_model },
         { name = "GCP_WIF_AUDIENCE", value = "//iam.googleapis.com/projects/849928263410/locations/global/workloadIdentityPools/agentgateway-platform/providers/aws-platform" },
         { name = "GCP_SERVICE_ACCOUNT", value = "agentgateway-platform@tesseracthub-480811.iam.gserviceaccount.com" }
@@ -103,7 +115,7 @@ resource "aws_ecs_service" "solo" {
     rollback = false
   }
   network_configuration {
-    security_groups  = [aws_security_group.tasks.id]
+    security_groups  = concat([aws_security_group.tasks.id], var.console_database == null ? [] : [var.console_database.client_sg])
     subnets          = [for k, subnet in aws_subnet.workload : subnet.id if startswith(k, "gateway_")]
     assign_public_ip = false
   }

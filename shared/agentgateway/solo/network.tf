@@ -189,11 +189,9 @@ resource "aws_lb_listener_rule" "readiness" {
     host_header { values = ["agentgateway.tesserix.app"] }
   }
   condition {
-    path_pattern { regex_values = ["^/(console/.*|oauth2/idpresponse)?$"] }
+    path_pattern { regex_values = ["^/(console/.*|oauth2/idpresponse|platform|raw-config|cel|settings|settings/.*|llm/.*|mcp/.*|traffic/.*)?$"] }
   }
-  condition {
-    http_request_method { values = ["GET", "POST"] }
-  }
+  # Cognito authenticates all console methods. The adapter permits only exact API routes.
 }
 
 # Cognito token and userinfo endpoints use public TLS addresses.

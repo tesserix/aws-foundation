@@ -149,6 +149,11 @@ test('stable gateway supports both backends and enforces the production policy',
   const origin = 'http://' + docker('port', id, '8080');
   const page = await fetch(origin);
   assert.match(await page.text(), /\/console\/assets\//);
+  for (const path of ['/llm/playground', '/llm/models', '/platform', '/raw-config', '/settings/ui']) {
+    const ui = await fetch(origin + path);
+    assert.equal(ui.status, 200);
+    assert.match(await ui.text(), /agentgateway/);
+  }
   const summary = await fetch(origin + '/console/api/config');
   assert.equal(summary.status, 200);
   assert.doesNotMatch(await summary.text(), /test-client|jwks|127[.]0[.]0[.]1/);

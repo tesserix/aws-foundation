@@ -54,3 +54,19 @@ variable "browser_client_id" {
     error_message = "Browser and machine app clients must be separate."
   }
 }
+
+variable "console_database" {
+  description = "Isolated Platform PostgreSQL connection for the native hybrid configuration store."
+  type = object({
+    secret_arn = string
+    client_sg  = string
+  })
+  default = null
+  validation {
+    condition = var.console_database == null ? true : (
+      can(regex("^arn:aws:secretsmanager:ap-south-1:916521377677:secret:platform/agentgateway-db-[A-Za-z0-9]{6}$", var.console_database.secret_arn)) &&
+      can(regex("^sg-[a-f0-9]{17}$", var.console_database.client_sg))
+    )
+    error_message = "Use the dedicated Mumbai gateway database secret and client group."
+  }
+}
