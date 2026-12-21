@@ -171,12 +171,17 @@ resource "aws_ecs_task_definition" "registry" {
   }])
 }
 resource "aws_ecs_service" "registry" {
-  count                             = local.registry_count
-  name                              = "agentic-registry"
-  cluster                           = aws_ecs_cluster.solo.id
-  launch_type                       = "FARGATE"
-  task_definition                   = aws_ecs_task_definition.registry[0].arn
-  desired_count                     = 2
+  count           = local.registry_count
+  name            = "agentic-registry"
+  cluster         = aws_ecs_cluster.solo.id
+  launch_type     = "FARGATE"
+  task_definition = aws_ecs_task_definition.registry[0].arn
+  desired_count   = 2
+
+  lifecycle {
+    ignore_changes = [desired_count]
+  }
+
   wait_for_steady_state             = true
   health_check_grace_period_seconds = 60
   network_configuration {

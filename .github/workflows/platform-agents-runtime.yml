@@ -1,0 +1,74 @@
+name: Platform agents start / stop
+run-name: ${{ inputs.action || 'Test Platform runtime control' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Control the Platform Mumbai gateway and registry together
+        type: choice
+        required: true
+        options: [status, start, stop]
+        default: status
+  pull_request:
+    paths: ['shared/agent-runtime/**', '.github/workflows/platform-agents-runtime.yml']
+  push:
+    branches: [main]
+    paths: ['shared/agent-runtime/**', '.github/workflows/platform-agents-runtime.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s shared/agent-runtime
+  control:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository_id == '1487723365'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: platform-agents-runtime
+      cancel-in-progress: false
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+        with:
+          role-to-assume: arn:aws:iam::916521377677:role/github-platform-agents-runtime
+          allowed-account-ids: '916521377677'
+          aws-region: ap-south-1
+      - name: Apply action and verify service counts
+        env:
+          ACTION: ${{ inputs.action }}
+        run: |
+          set -euo pipefail
+          invoke_controller() {
+            aws lambda invoke --function-name platform-agents-runtime \
+              --cli-binary-format raw-in-base64-out \
+              --payload "$(jq -nc --arg action "$1" '{action:$action}')" \
+              "$RUNNER_TEMP/status.json" | jq -e 'has("FunctionError") | not'
+            jq -e '.services' "$RUNNER_TEMP/status.json"
+          }
+          case "$ACTION" in
+            start) target=2 ;;
+            stop) target=0 ;;
+            status) invoke_controller status; exit 0 ;;
+            *) exit 1 ;;
+          esac
+          invoke_controller "$ACTION"
+          for _ in {1..60}; do
+            invoke_controller status
+            if jq -e --argjson target "$target" '.stable and (.services | length == 2) and all(.services[]; .desired == $target and .running == $target)' "$RUNNER_TEMP/status.json"; then
+              exit 0
+            fi
+            sleep 15
+          done
+          exit 1

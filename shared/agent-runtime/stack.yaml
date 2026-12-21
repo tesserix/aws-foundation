@@ -1,0 +1,96 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Platform agents runtime scheduling and scoped manual control
+Rules:
+  PlatformOnly:
+    Assertions:
+      - Assert: !Equals [!Ref AWS::AccountId, '916521377677']
+      - Assert: !Equals [!Ref AWS::Region, ap-south-1]
+Resources:
+  RuntimeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ControlTwoServices
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [ecs:DescribeServices, ecs:UpdateService]
+                Resource:
+                  - arn:aws:ecs:ap-south-1:916521377677:service/agentgateway-mumbai/agentgateway-mumbai
+                  - arn:aws:ecs:ap-south-1:916521377677:service/agentgateway-mumbai/agentic-registry
+  Controller:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: platform-agents-runtime
+      Role: !GetAtt RuntimeRole.Arn
+      Handler: index.handler
+      Runtime: python3.13
+      Architectures: [arm64]
+      Timeout: 45
+      Code:
+        ZipFile: |
+          # INLINE_CONTROLLER
+  SchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: scheduler.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: '916521377677'
+      Policies:
+        - PolicyName: NightlyOnly
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt Controller.Arn
+  Nightly:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Name: platform-agents-nightly
+      ScheduleExpression: 'cron(0,30 23 * * ? *)'
+      ScheduleExpressionTimezone: Australia/Melbourne
+      FlexibleTimeWindow: {Mode: 'OFF'}
+      Target:
+        Arn: !GetAtt Controller.Arn
+        RoleArn: !GetAtt SchedulerRole.Arn
+        Input: '{"action":"nightly"}'
+        RetryPolicy:
+          MaximumEventAgeInSeconds: 900
+          MaximumRetryAttempts: 3
+  GitHub:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: github-platform-agents-runtime
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: arn:aws:iam::916521377677:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: repo:tesserix@263674381/aws-foundation@1487723365:ref:refs/heads/main
+      Policies:
+        - PolicyName: InvokeController
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt Controller.Arn
