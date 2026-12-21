@@ -39,3 +39,15 @@ class OperatorTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class PlatformStateTests(unittest.TestCase):
+    def test_new_stacks_share_only_the_platform_state_bucket(self):
+        from pathlib import Path
+        root = Path(__file__).resolve().parents[1]
+        self.assertEqual(operator.STATE_BUCKET, "tesserix-agent-state-916521377677")
+        for path in ("solo/versions.tf", "gcp/main.tf"):
+            source = (root / "shared/agentgateway" / path).read_text()
+            self.assertIn('expected_bucket_owner = "916521377677"', source)
+            self.assertIn('allowed_account_ids   = ["916521377677"]', source)
+        workflow = (root / ".github/workflows/agentgateway-deploy.yml").read_text()
+        self.assertEqual(workflow.count("bucket=" + operator.STATE_BUCKET), 2)

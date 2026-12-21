@@ -1,0 +1,25 @@
+# Platform identity
+
+The tesserix-platform-agents CloudFormation stack is in Platform account
+916521377677 in ap-south-1. Run `node --test access.test.cjs` and use
+`python3 render.py` to render the template before validation. The template
+requires CAPABILITY_IAM and the private Allowed parameter with two comma-separated
+Google addresses. Keep the previous parameter on updates. Never commit
+the allowlist, app secrets, tokens or a rendered change set.
+
+The only Google redirect URI is
+`https://tesserix-platform-agents.auth.ap-south-1.amazoncognito.com/oauth2/idpresponse`.
+Store the dedicated Web application client_id and client_secret in the Platform
+secret platform/agents-google. Set GoogleEnabled to true only after verifying
+this callback. The Google-only code flow sends both service hosts through
+the ALB callback /oauth2/idpresponse. Verify the returned BrowserId is the
+Terraform browser_client_id. Forward neither Google credentials nor client
+secrets to the browser. Test both approved accounts, an unlisted identity and
+session refresh before general use.
+
+The ProbeId is for acceptance only. Provision separate machine clients per
+agent and environment. Request only agentgateway/invoke at the Cognito
+domain /oauth2/token with client_credentials. Only approved client IDs
+belong in clients. The proxy enforces token_use, scope, signature, issuer,
+expiry and client_id. The publisher uses a separate GitHub workflow token
+and tenant credential. It never receives a gateway machine credential.

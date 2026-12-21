@@ -6,7 +6,7 @@
 
 locals {
   prefix   = "/platform/postgres"
-  products = toset(["tesserix", "cms"]) # cms: tesserix-cms (Payload) on its own database
+  products = toset(["tesserix", "cms", "agentic-registry"]) # cms: tesserix-cms (Payload) on its own database
 }
 
 data "aws_ssm_parameter" "vpc_id" {
@@ -29,10 +29,10 @@ resource "aws_security_group" "client" {
   description = "${each.key} clients of the platform Postgres"
   vpc_id      = data.aws_ssm_parameter.vpc_id.value
   egress {
-    protocol    = "-1"
-    from_port   = 0
-    to_port     = 0
-    cidr_blocks = ["0.0.0.0/0"]
+    protocol    = each.key == "agentic-registry" ? "tcp" : "-1"
+    from_port   = each.key == "agentic-registry" ? 5432 : 0
+    to_port     = each.key == "agentic-registry" ? 5432 : 0
+    cidr_blocks = each.key == "agentic-registry" ? ["10.30.10.0/24", "10.30.11.0/24"] : ["0.0.0.0/0"]
   }
   tags = { product = each.key }
   lifecycle { prevent_destroy = true }
@@ -114,7 +114,7 @@ locals {
     resource-id       = aws_db_instance.platform.resource_id
     security-group-id = aws_security_group.database.id
     admin-secret-arn  = aws_db_instance.platform.master_user_secret[0].secret_arn
-    connection-budget = jsonencode({ tesserix = 20, cms = 10 }) # db.t4g.micro allows ~80; raise after measuring
+    connection-budget = jsonencode({ tesserix = 20, cms = 10, agentic-registry = 6 }) # db.t4g.micro allows ~80; raise after measuring
   }
 }
 

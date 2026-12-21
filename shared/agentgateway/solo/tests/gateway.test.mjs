@@ -30,16 +30,18 @@ test('stable gateway supports both backends and enforces the production policy',
   const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'test', alg: 'RS256', use: 'sig' };
   const jwt = policies.jwtAuth;
   assert.equal(jwt.mode, 'strict');
-  assert.equal(jwt.jwks.url, 'https://auth.tesserix.app/oauth/v2/keys');
+  assert.equal(jwt.jwks.url, 'https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_aOLumCLlG/.well-known/jwks.json');
   jwt.jwks = JSON.stringify({ keys: [jwk] });
   const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
-  function token(client, aud = jwt.audiences[0]) {
+  function token(client, overrides = {}) {
     const data =
       encode({ alg: 'RS256', kid: 'test' }) +
       '.' +
       encode({
         iss: jwt.issuer,
-        aud,
+        token_use: 'access',
+        scope: 'agentgateway/invoke',
+        ...overrides,
         sub: client,
         client_id: client,
         exp: Math.floor(Date.now() / 1000) + 90,
@@ -134,7 +136,9 @@ test('stable gateway supports both backends and enforces the production policy',
       })
     ).status;
   assert.equal(await status(), 401);
-  assert.equal(await status(token('test-client', 'wrong')), 401);
+  assert.equal(await status(token('test-client', {iss: 'https://wrong.example'})), 401);
+  assert.equal(await status(token('test-client', {token_use: 'id'})), 403);
+  assert.equal(await status(token('test-client', {scope: 'agentgateway/invoke-extra'})), 403);
   assert.equal(await status(token('unapproved')), 403);
   const approved = token('test-client');
   const vertex = await fetch('http://' + docker('port', id, '8080') + '/v1/chat/completions', {

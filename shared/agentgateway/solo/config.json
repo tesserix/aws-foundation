@@ -5,13 +5,12 @@
     "policies": {
       "jwtAuth": {
         "mode": "strict",
-        "issuer": "https://auth.tesserix.app",
-        "audiences": ["387190457387450503"],
-        "jwks": { "url": "https://auth.tesserix.app/oauth/v2/keys" },
+        "issuer": "https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_aOLumCLlG",
+        "jwks": { "url": "https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_aOLumCLlG/.well-known/jwks.json" },
         "preserveToken": false
       },
       "authorization": { "rules": [
-        { "allow": "jwt.client_id in ['CLIENT_ID'] && request.method == 'POST' && request.path == '/v1/chat/completions'" }
+        { "allow": "jwt.token_use == 'access' && jwt.scope == 'agentgateway/invoke' && jwt.client_id in ['CLIENT_ID'] && request.method == 'POST' && request.path == '/v1/chat/completions'" }
       ] },
       "localRateLimit": [
         { "key": "jwt.client_id", "type": "requests", "maxTokens": 60, "tokensPerFill": 60, "fillInterval": "60s" },

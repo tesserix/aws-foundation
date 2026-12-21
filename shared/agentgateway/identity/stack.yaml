@@ -1,0 +1,130 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Mumbai Platform agent identities. Browser access is disabled until Google is connected.
+Parameters:
+  Allowed:
+    Type: String
+    NoEcho: true
+    AllowedPattern: '^[^, @]+@gmail[.]com,[^, @]+@gmail[.]com$'
+  GoogleEnabled:
+    Type: String
+    AllowedValues: ['true','false']
+    Default: 'false'
+Conditions:
+  GoogleReady: !Equals [!Ref GoogleEnabled, 'true']
+Rules:
+  PlatformOnly:
+    Assertions:
+      - Assert: !Equals [!Ref AWS::AccountId, '916521377677']
+      - Assert: !Equals [!Ref AWS::Region, ap-south-1]
+Resources:
+  GuardRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: sts:AssumeRole
+            Principal: {Service: lambda.amazonaws.com}
+  Guard:
+    Type: AWS::Lambda::Function
+    Properties:
+      Architectures: [arm64]
+      Runtime: nodejs24.x
+      Handler: index.handler
+      Role: !GetAtt GuardRole.Arn
+      Environment:
+        Variables:
+          ALLOWED: !Ref Allowed
+      Code:
+        ZipFile: |
+          # INLINE_GUARD
+  Pool:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolName: tesserix-platform-agents
+      UserPoolTier: LITE
+      DeletionProtection: ACTIVE
+      UsernameConfiguration: {CaseSensitive: false}
+      LambdaConfig:
+        PreSignUp: !GetAtt Guard.Arn
+        PreTokenGenerationConfig:
+          LambdaArn: !GetAtt Guard.Arn
+          LambdaVersion: V1_0
+  InvokeGuard:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Guard
+      Principal: cognito-idp.amazonaws.com
+      Action: lambda:InvokeFunction
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !GetAtt Pool.Arn
+  Domain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      UserPoolId: !Ref Pool
+      Domain: tesserix-platform-agents
+  Scope:
+    Type: AWS::Cognito::UserPoolResourceServer
+    Properties:
+      UserPoolId: !Ref Pool
+      Identifier: agentgateway
+      Name: AgentGateway
+      Scopes:
+        - ScopeName: invoke
+          ScopeDescription: Invoke the regional model gateway
+  Probe:
+    Type: AWS::Cognito::UserPoolClient
+    DependsOn: [Scope, InvokeGuard]
+    Properties:
+      UserPoolId: !Ref Pool
+      ClientName: platform-probe
+      GenerateSecret: true
+      ExplicitAuthFlows: [ALLOW_REFRESH_TOKEN_AUTH]
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [client_credentials]
+      AllowedOAuthScopes: [agentgateway/invoke]
+      AccessTokenValidity: 10
+      TokenValidityUnits: {AccessToken: minutes}
+  Google:
+    Type: AWS::Cognito::UserPoolIdentityProvider
+    Condition: GoogleReady
+    Properties:
+      UserPoolId: !Ref Pool
+      ProviderType: Google
+      ProviderName: Google
+      ProviderDetails:
+        client_id: '{{resolve:secretsmanager:platform/agents-google:SecretString:client_id}}'
+        client_secret: '{{resolve:secretsmanager:platform/agents-google:SecretString:client_secret}}'
+        authorize_scopes: 'openid email profile'
+      AttributeMapping:
+        email: email
+        email_verified: email_verified
+  Browser:
+    Type: AWS::Cognito::UserPoolClient
+    Condition: GoogleReady
+    DependsOn: [Google, InvokeGuard]
+    Properties:
+      UserPoolId: !Ref Pool
+      ClientName: agents-browser
+      GenerateSecret: true
+      SupportedIdentityProviders: [Google]
+      ExplicitAuthFlows: [ALLOW_REFRESH_TOKEN_AUTH]
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, email, profile]
+      CallbackURLs:
+        - https://aregistry.tesserix.app/oauth2/idpresponse
+        - https://agentgateway.tesserix.app/oauth2/idpresponse
+      PreventUserExistenceErrors: ENABLED
+      RefreshTokenValidity: 1
+Outputs:
+  PoolId:
+    Value: !Ref Pool
+  ProbeId:
+    Value: !Ref Probe
+  BrowserId:
+    Condition: GoogleReady
+    Value: !Ref Browser

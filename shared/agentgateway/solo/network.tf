@@ -32,6 +32,16 @@ resource "aws_security_group" "edge" {
     to_port     = 443
     cidr_blocks = var.ingress_cidrs
   }
+  # Staged probe access. Public runner ingress is added separately after WAF.
+  dynamic "ingress" {
+    for_each = var.registry == null ? [] : [1]
+    content {
+      protocol    = "tcp"
+      from_port   = 8443
+      to_port     = 8443
+      cidr_blocks = var.ingress_cidrs
+    }
+  }
 }
 resource "aws_security_group" "tasks" {
   name   = "agentgateway-mumbai-tasks"
@@ -59,7 +69,7 @@ resource "aws_vpc_security_group_egress_rule" "to_tasks" {
 resource "aws_lb" "solo" {
   name                       = "agentgateway-mumbai"
   subnets                    = var.public_subnets
-  security_groups            = [aws_security_group.edge.id]
+  security_groups            = concat([aws_security_group.edge.id], aws_security_group.publisher[*].id)
   drop_invalid_header_fields = true
   enable_deletion_protection = true
   idle_timeout               = 120
@@ -157,6 +167,21 @@ resource "aws_lb_listener_rule" "readiness" {
   listener_arn = aws_lb_listener.tls.arn
   priority     = 11
   action {
+    type  = "authenticate-cognito"
+    order = 1
+    authenticate_cognito {
+      user_pool_arn                       = "arn:aws:cognito-idp:ap-south-1:916521377677:userpool/ap-south-1_aOLumCLlG"
+      user_pool_client_id                 = var.browser_client_id
+      user_pool_domain                    = "tesserix-platform-agents"
+      authentication_request_extra_params = { identity_provider = "Google" }
+      session_cookie_name                 = "GatewaySession"
+      session_timeout                     = 3600
+      scope                               = "openid email profile"
+      on_unauthenticated_request          = "authenticate"
+    }
+  }
+  action {
+    order            = 2
     type             = "forward"
     target_group_arn = aws_lb_target_group.solo.arn
   }
@@ -164,9 +189,18 @@ resource "aws_lb_listener_rule" "readiness" {
     host_header { values = ["agentgateway.tesserix.app"] }
   }
   condition {
-    path_pattern { values = ["/"] }
+    path_pattern { values = ["/", "/oauth2/idpresponse"] }
   }
   condition {
     http_request_method { values = ["GET"] }
   }
+}
+
+# Cognito token and userinfo endpoints use public TLS addresses.
+resource "aws_vpc_security_group_egress_rule" "cognito" {
+  security_group_id = aws_security_group.edge.id
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+  cidr_ipv4         = "0.0.0.0/0"
 }

@@ -11,14 +11,23 @@ override_data {
   target = data.aws_ssm_parameter.private
   values = { type = "StringList", value = "subnet-11111111111111111,subnet-22222222222222222" }
 }
+override_data {
+  target = data.aws_subnet.parent["subnet-11111111111111111"]
+  values = { availability_zone = "ap-south-1a", vpc_id = "vpc-11111111111111111" }
+}
+override_data {
+  target = data.aws_subnet.parent["subnet-22222222222222222"]
+  values = { availability_zone = "ap-south-1b", vpc_id = "vpc-11111111111111111" }
+}
 variables {
-  clients         = { platform = "123456789012345678", development = "123456789012345679" }
-  vertex_model    = "google/gemini-3.5-flash-lite"
-  bedrock_model   = "openai.gpt-oss-20b-1:0"
-  adapter_image   = "916521377677.dkr.ecr.ap-south-1.amazonaws.com/agentgateway-adapter@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-  public_subnets  = ["subnet-33333333333333333", "subnet-44444444444444444"]
-  certificate_arn = "arn:aws:acm:ap-south-1:916521377677:certificate/11111111-1111-1111-1111-111111111111"
-  ingress_cidrs   = ["192.0.2.1/32"]
+  browser_client_id = "xyz12345123456789012345678"
+  clients           = { platform = "abc12345123456789012345678", development = "abc12345123456789012345679" }
+  vertex_model      = "google/gemini-3.5-flash-lite"
+  bedrock_model     = "openai.gpt-oss-20b-1:0"
+  adapter_image     = "916521377677.dkr.ecr.ap-south-1.amazonaws.com/agentgateway-adapter@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  public_subnets    = ["subnet-33333333333333333", "subnet-44444444444444444"]
+  certificate_arn   = "arn:aws:acm:ap-south-1:916521377677:certificate/11111111-1111-1111-1111-111111111111"
+  ingress_cidrs     = ["192.0.2.1/32"]
 }
 run "private_mumbai_service" {
   command = plan
@@ -58,7 +67,7 @@ run "deny_product_image" {
 }
 run "reject_shared_identity" {
   command = plan
-  variables { clients = { development = "123456789012345678", production = "123456789012345678" } }
+  variables { clients = { development = "abc12345123456789012345678", production = "abc12345123456789012345678" } }
   expect_failures = [var.clients]
 }
 run "platform_network_contract" {
@@ -68,7 +77,8 @@ run "platform_network_contract" {
       data.aws_ssm_parameter.vpc.name == "/platform/network/vpc-id" &&
       data.aws_ssm_parameter.private.name == "/platform/network/private-subnet-ids" &&
       aws_security_group.tasks.vpc_id == "vpc-11111111111111111" &&
-      toset(aws_ecs_service.solo.network_configuration[0].subnets) == toset(["subnet-11111111111111111", "subnet-22222222222222222"])
+      length(aws_subnet.workload) == 2 &&
+      alltrue([for subnet in aws_subnet.workload : !subnet.map_public_ip_on_launch])
     )
     error_message = "Resolve the platform VPC and private subnets from foundation only."
   }
@@ -77,4 +87,74 @@ run "private_subnets_cannot_become_public_ingress" {
   command = plan
   variables { public_subnets = ["subnet-11111111111111111", "subnet-44444444444444444"] }
   expect_failures = [aws_lb.solo]
+}
+
+run "registry_off_without_recovered_state" {
+  command = plan
+  assert {
+    condition     = length(aws_ecs_service.registry) == 0 && length(aws_lb_listener_rule.publish) == 0
+    error_message = "Do not start an empty registry by default."
+  }
+}
+run "registry_isolated_publisher" {
+  command = plan
+  variables {
+    registry = {
+      image              = "916521377677.dkr.ecr.ap-south-1.amazonaws.com/agentic-registry@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      secret_arn         = "arn:aws:secretsmanager:ap-south-1:916521377677:secret:platform/agentic-registry-AbCd12"
+      certificate_arn    = "arn:aws:acm:ap-south-1:916521377677:certificate/22222222-2222-2222-2222-222222222222"
+      postgres_client_sg = "sg-1234567890abcdef0"
+    }
+  }
+  assert {
+    condition = (
+      length(aws_security_group.publisher) == 0 &&
+      aws_lb_listener_rule.catalog[0].action[0].type == "authenticate-cognito" &&
+      aws_lb_listener_rule.readiness.action[0].type == "authenticate-cognito" &&
+      local.registry_environment.AUTH_MODE == "jwks" &&
+      local.registry_environment.AUTO_MIGRATE == "false" &&
+      length(aws_subnet.workload) == 4 &&
+      length(aws_route_table_association.workload) == 4 &&
+      length(distinct([for subnet in aws_subnet.workload : subnet.cidr_block])) == 4 &&
+      local.registry_environment.AUTH_TRUSTED_PROXY == "false" &&
+      aws_lb_listener.publisher[0].port == 8443 &&
+      aws_lb_listener.publisher[0].default_action[0].type == "fixed-response" &&
+      !aws_ecs_service.registry[0].network_configuration[0].assign_public_ip &&
+      aws_lb_listener_rule.publish[0].action[0].type == "jwt-validation" &&
+      length(aws_lb_listener_rule.publish[0].action[0].jwt_validation[0].additional_claim) == 7 &&
+      aws_lb_listener_rule.publish[0].action[1].type == "forward" &&
+      aws_ecs_task_definition.registry[0].task_role_arn == null
+    )
+    error_message = "Only a verified GitHub workflow may reach writes. No model permissions for registry."
+  }
+}
+
+run "publisher_only_on_separate_port" {
+  command = plan
+  variables {
+    registry = {
+      enable_github_ingress = true
+
+      image              = "916521377677.dkr.ecr.ap-south-1.amazonaws.com/agentic-registry@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      secret_arn         = "arn:aws:secretsmanager:ap-south-1:916521377677:secret:platform/agentic-registry-AbCd12"
+      certificate_arn    = "arn:aws:acm:ap-south-1:916521377677:certificate/22222222-2222-2222-2222-222222222222"
+      postgres_client_sg = "sg-1234567890abcdef0"
+    }
+  }
+  assert {
+    condition     = one(aws_security_group.publisher[0].ingress).from_port == 8443 && one(aws_security_group.publisher[0].ingress).to_port == 8443 && alltrue([for rule in aws_security_group.edge.ingress : !contains(rule.cidr_blocks, "0.0.0.0/0")])
+    error_message = "The GitHub runner exception must never expose the chat or catalog listener."
+  }
+}
+
+run "browser_callback_and_cognito_egress" {
+  command = plan
+  assert {
+    condition = (
+      anytrue([for c in aws_lb_listener_rule.readiness.condition : try(contains(one(c.path_pattern).values, "/oauth2/idpresponse"), false)]) &&
+      aws_vpc_security_group_egress_rule.cognito.from_port == 443 &&
+      aws_vpc_security_group_egress_rule.cognito.to_port == 443
+    )
+    error_message = "Allow the ALB to process Google's Cognito callback and reach the token endpoint."
+  }
 }
