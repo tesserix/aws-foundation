@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Activity } from 'lucide-react';
 import { requestJson } from '@/api/base';
 import './platform.css';
 
 export function Overview() {
+  const [input, setInput] = useState(1000);
+  const [output, setOutput] = useState(250);
   const { data, error, isFetching, refetch } = useQuery({
     queryKey: ['overview'],
     queryFn: () => requestJson('/api/overview'),
@@ -38,15 +41,63 @@ export function Overview() {
           <span>Configuration {data.synced ? 'synced' : 'out of sync'}</span>
           <a href="https://aregistry.tesserix.app/">Agent Registry</a>
         </div>
-        <h2>Model routes</h2>
+        <h2>Compare model costs</h2>
+        <p>
+          Estimated USD per request at standard Mumbai text rates. Actual billing depends on usage,
+          caching and discounts.
+        </p>
+        <div className="health">
+          <label>
+            Input tokens{' '}
+            <input
+              type="number"
+              min="0"
+              step="1"
+              value={input}
+              onChange={(e) => setInput(Math.max(0, Math.floor(Number(e.target.value))))}
+            />
+          </label>
+          <label>
+            Output tokens including reasoning{' '}
+            <input
+              type="number"
+              min="0"
+              max="4096"
+              step="1"
+              value={output}
+              onChange={(e) =>
+                setOutput(Math.min(4096, Math.max(0, Math.floor(Number(e.target.value)))))
+              }
+            />
+          </label>
+        </div>
         <div className="routes">
           {data.routes.map((route) => (
             <article key={route.name}>
               <small>
-                {route.name === 'vertex-chat' ? 'Google Vertex AI' : 'Amazon Bedrock'} · {route.region}
+                {route.region === 'asia-south1' ? 'Google Vertex AI' : 'Amazon Bedrock'} ·{' '}
+                {route.region}
               </small>
               <h3>{route.name}</h3>
               <code>{route.model}</code>
+              {route.usdPerMillion ? (
+                <div>
+                  <strong>
+                    $
+                    {(
+                      (route.usdPerMillion.input * input + route.usdPerMillion.output * output) /
+                      1000000
+                    ).toFixed(7)}
+                  </strong>{' '}
+                  per request
+                  <div>
+                    ${route.usdPerMillion.input} input · ${route.usdPerMillion.output} output per 1M
+                    tokens
+                  </div>
+                </div>
+              ) : (
+                <p>Price unavailable</p>
+              )}
               <div className="counts">
                 <span>
                   <b>{route.requests}</b>Requests
@@ -62,7 +113,8 @@ export function Overview() {
           ))}
         </div>
         <p>
-          Counts cover this task ({data.instance}) since startup. Refreshes may reach the other replica.
+          Counts cover this task ({data.instance}) since startup. Refreshes may reach the other
+          replica.
         </p>
         <h2>Access and limits</h2>
         <article className="limits">

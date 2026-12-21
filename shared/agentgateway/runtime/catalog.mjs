@@ -1,0 +1,71 @@
+// Run beside an isolated hybrid gateway with its admin listener on loopback.
+import { pathToFileURL } from 'node:url';
+import routes from './models.json' with { type: 'json' };
+
+export function additions(existing, current = {}) {
+  const models = [];
+  const catalog = structuredClone(current);
+  catalog.custom ??= {};
+  catalog.custom.providers ??= {};
+  let changed = false;
+  for (const [name, { model, region, input, output }] of Object.entries(routes)) {
+    const aws = region === 'ap-south-1';
+    const provider = aws ? 'bedrock' : 'openai';
+    if (!existing.some((row) => row.id === name)) {
+      models.push(
+        aws
+          ? { name, provider, params: { model, awsRegion: region }, auth: { aws: {} } }
+          : { name, provider, params: { model, baseUrl: 'http://127.0.0.1:8081/v1' } },
+      );
+    }
+    const group = (catalog.custom.providers[provider] ??= { models: {} });
+    if (!group.models[model]) {
+      group.models[model] = { rates: { input: String(input), output: String(output) } };
+      changed = true;
+    }
+  }
+  return { models, catalog: changed ? catalog : null };
+}
+
+async function resources(kind, values) {
+  const endpoint = 'http://127.0.0.1:15000/api/config/resources/' + kind;
+  const r = await fetch(endpoint, {
+    redirect: 'error',
+    signal: AbortSignal.timeout(30000),
+    ...(values
+      ? {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ resources: values.map((value) => ({ value })) }),
+        }
+      : {}),
+  });
+  if (!r.ok) throw Error(kind + ' HTTP ' + r.status);
+  return (await r.json()).resources;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const existing = await resources('llm.model');
+  const current = (await resources('modelCatalog'))[0]?.value;
+  const { models, catalog } = additions(existing, current);
+  console.log(
+    'Missing aliases',
+    models.map((m) => m.name),
+    'Add rates',
+    Boolean(catalog),
+  );
+  if (process.argv[2] === '--apply') {
+    if (models.length) await resources('llm.model', models);
+    if (catalog) await resources('modelCatalog', [catalog]);
+    const after = await resources('llm.model');
+    const prices = (await resources('modelCatalog'))[0]?.value;
+    const pending = additions(after, prices);
+    if (pending.models.length || pending.catalog) throw Error('Catalog verification failed');
+    for (const [name, route] of Object.entries(routes)) {
+      const row = after.find((r) => r.id === name);
+      if (row.source !== 'database' || row.value.params.model !== route.model)
+        throw Error('Review existing route ' + name);
+    }
+    console.log('Verified models and rate entries', Object.keys(routes).length);
+  }
+}

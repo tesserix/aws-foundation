@@ -1,6 +1,8 @@
 import { CognitoJwtVerifier } from 'aws-jwt-verify';
 import { pipeline } from 'node:stream/promises';
 
+import { bedrockModels, vertexModels } from './models.mjs';
+
 let verifier;
 export async function verifiedBrowser(req) {
   const token = req.headers['x-amzn-oidc-accesstoken'];
@@ -121,12 +123,12 @@ function allowedResources(path, input) {
       return (
         params.awsRegion === 'ap-south-1' &&
         !params.baseUrl &&
-        (!params.model || params.model === process.env.BEDROCK_MODEL)
+        (!params.model || bedrockModels.includes(params.model))
       );
     return (
       item.provider === 'openai' &&
       params.baseUrl === 'http://127.0.0.1:8081/v1' &&
-      (!params.model || params.model === process.env.VERTEX_MODEL)
+      (!params.model || vertexModels.includes(params.model))
     );
   });
 }

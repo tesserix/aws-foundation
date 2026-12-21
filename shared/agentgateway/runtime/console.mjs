@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 
+import { aliases, pricing } from './models.mjs';
+
 const instance = randomUUID().slice(0, 8);
 const counts = new Map();
 export function record(model, status) {
@@ -88,7 +90,7 @@ export async function consoleGet(req, res, send, verify) {
     return res.end(JSON.stringify(effective));
   }
   const models = llm.models
-    .filter((m) => ['bedrock-chat', 'vertex-chat'].includes(m.name))
+    .filter((m) => aliases.includes(m.name))
     .map(({ name, provider, params }) => ({ name, provider, params: { model: params.model } }));
   if (!path.endsWith('/overview')) return res.end(JSON.stringify({ llm: { models } }));
   const { build, configReload } = await get('runtime');
@@ -96,10 +98,10 @@ export async function consoleGet(req, res, send, verify) {
     signal: AbortSignal.timeout(2000),
   });
   await health.body?.cancel();
-  const routes = models.map(({ name, params }) => ({
+  const routes = models.map(({ name, provider, params }) => ({
     name,
     model: params.model,
-    region: name === 'vertex-chat' ? 'asia-south1' : 'ap-south-1',
+    ...pricing(provider, params.model),
     ...(counts.get(name) ?? { requests: 0, limited: 0, errors: 0 }),
   }));
   const limits = llm.policies.localRateLimit.map(({ type, maxTokens, fillInterval }) => ({

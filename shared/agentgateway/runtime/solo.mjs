@@ -8,11 +8,13 @@ import { pathToFileURL } from 'node:url';
 import { defaultProvider } from '@aws-sdk/credential-provider-node';
 import { createFederatedAuth, proxyVertex, validateRequest } from './vertex.mjs';
 
+import { aliases, vertexModels } from './models.mjs';
+
 let auth;
 const upstream = 'http://127.0.0.1:4000/v1/chat/completions';
-const chat = { models: ['bedrock-chat', 'vertex-chat'], maxTokens: 4096 };
+const chat = { models: aliases, maxTokens: 4096 };
 const vertex = {
-  models: [process.env.VERTEX_MODEL],
+  models: vertexModels,
   maxTokens: 4096,
   project: 'tesseracthub-480811',
   location: 'asia-south1',
