@@ -1,0 +1,11 @@
+FROM node:lts-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit
+FROM node:lts-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
+RUN apk upgrade --no-cache && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+WORKDIR /app
+COPY --from=build /app/node_modules/aws-jwt-verify ./node_modules/aws-jwt-verify
+COPY --chmod=644 registry.mjs management.mjs ./
+USER node
+ENTRYPOINT ["node","registry.mjs"]

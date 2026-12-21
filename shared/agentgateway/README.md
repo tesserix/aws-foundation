@@ -98,3 +98,18 @@ targets. Only then set `console_database.models_seeded = true` for the service.
 Do not repeat the seed on redeploy or overwrite existing edits. Keep the
 adapter aliases bedrock-chat and vertex-chat for existing callers.
 Database request logging stays disabled. The platform page reports per-task counts.
+
+## Registry browser access
+
+Build `runtime/Dockerfile.registry` from the runtime directory for linux/amd64.
+Pin the resulting agentic-registry ECR digest in `registry.browser_image` and
+keep the Go server image in `registry.image`. Only the browser adapter listens
+on task port 8080. The registry trusts headers on 127.0.0.1:8081 exclusively.
+Never bind that listener to a task interface. The adapter verifies the same
+Cognito browser identity as the gateway, reconstructs the admin identity from
+the verified subject and requires the registry origin on browser writes.
+It forwards only the publisher key on the separate GitHub publication path.
+
+After rollout, refresh /skills and a catalog detail URL. Check /v0/session
+returns authenticated and admin for an approved Google login. Unsigned direct
+requests must redirect to Cognito. Publisher access remains tenant scoped.

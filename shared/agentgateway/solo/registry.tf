@@ -4,6 +4,7 @@ variable "registry" {
   type = object({
     enable_github_ingress = optional(bool, false)
     image                 = string
+    browser_image         = string
     secret_arn            = string
     certificate_arn       = string
     postgres_client_sg    = string
@@ -11,6 +12,7 @@ variable "registry" {
   validation {
     condition = var.registry == null ? true : (
       can(regex("^916521377677[.]dkr[.]ecr[.]ap-south-1[.]amazonaws[.]com/agentic-registry@sha256:[a-f0-9]{64}$", var.registry.image)) &&
+      can(regex("^916521377677[.]dkr[.]ecr[.]ap-south-1[.]amazonaws[.]com/agentic-registry@sha256:[a-f0-9]{64}$", var.registry.browser_image)) &&
       can(regex("^arn:aws:secretsmanager:ap-south-1:916521377677:secret:platform/agentic-registry-[a-zA-Z0-9]{6}$", var.registry.secret_arn)) &&
       can(regex("^arn:aws:acm:ap-south-1:916521377677:certificate/[a-f0-9-]{36}$", var.registry.certificate_arn)) &&
       can(regex("^sg-[a-f0-9]{17}$", var.registry.postgres_client_sg))
@@ -19,17 +21,22 @@ variable "registry" {
   }
 }
 locals {
+  catalog_paths = [
+    "^/((assets|v0)/.*|oauth2/idpresponse|settings/api-credentials|onboarding)?$",
+    "^/(skills|agents|tools|mcpservers|prompts|blueprints|workflows)(/[^/]+)?/?$"
+  ]
   registry_environment = {
     AUTO_MIGRATE        = "false"
     STORE_BACKEND       = "postgres"
-    AUTH_MODE           = "jwks"
+    ADDR                = "127.0.0.1:8081"
+    AUTH_MODE           = "trusted-header"
     AUTH_ISSUER         = "https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_aOLumCLlG"
     AUTH_JWKS_URL       = "https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_aOLumCLlG/.well-known/jwks.json"
     AUTH_AUDIENCE       = var.browser_client_id
     AUTH_GROUPS_CLAIM   = "cognito:groups"
     AUTH_TENANT_CLAIM   = "custom:tenant"
     AUTH_ANONYMOUS_ROLE = "read"
-    AUTH_TRUSTED_PROXY  = "false"
+    AUTH_TRUSTED_PROXY  = "true"
     SIGNING_DEV         = "false"
     SEED_EXAMPLES       = "false"
     PUBLIC_BASE_URL     = "https://aregistry.tesserix.app"
@@ -102,9 +109,9 @@ resource "aws_lb_listener_rule" "publish" {
   }
 }
 resource "aws_lb_listener_rule" "catalog" {
-  count        = local.registry_count
+  count        = local.registry_count * 2
   listener_arn = aws_lb_listener.tls.arn
-  priority     = 21
+  priority     = 21 + count.index
   action {
     type  = "authenticate-cognito"
     order = 1
@@ -128,10 +135,14 @@ resource "aws_lb_listener_rule" "catalog" {
     host_header { values = ["aregistry.tesserix.app"] }
   }
   condition {
-    path_pattern { regex_values = ["^/((assets|v0)/.*|oauth2/idpresponse)?$"] }
+    # A browser refresh requests the SPA route directly from the listener.
+    path_pattern {
+      values       = count.index == 1 ? ["/v0/*"] : null
+      regex_values = count.index == 0 ? local.catalog_paths : null
+    }
   }
   condition {
-    http_request_method { values = ["GET"] }
+    http_request_method { values = count.index == 0 ? ["GET"] : ["POST", "PUT", "DELETE"] }
   }
 }
 resource "aws_iam_role" "registry" {
@@ -171,10 +182,18 @@ resource "aws_ecs_task_definition" "registry" {
     essential              = true
     readonlyRootFilesystem = true
     user                   = "1000:1000"
-    portMappings           = [{ containerPort = 8080 }]
     environment            = [for k, v in local.registry_environment : { name = k, value = v }]
     secrets                = [for k in ["DATABASE_URL", "AUTH_DEPLOY_KEYS", "SIGNING_PRIVATE_KEY"] : { name = k, valueFrom = "${var.registry.secret_arn}:${k}::" }]
     logConfiguration       = { logDriver = "awslogs", options = { awslogs-group = aws_cloudwatch_log_group.registry[0].name, awslogs-region = "ap-south-1", awslogs-stream-prefix = "registry" } }
+    }, {
+    name                   = "browser"
+    image                  = var.registry.browser_image
+    essential              = true
+    readonlyRootFilesystem = true
+    user                   = "1000:1000"
+    portMappings           = [{ containerPort = 8080 }]
+    environment            = [{ name = "BROWSER_APP", value = var.browser_client_id }]
+    logConfiguration       = { logDriver = "awslogs", options = { awslogs-group = aws_cloudwatch_log_group.registry[0].name, awslogs-region = "ap-south-1", awslogs-stream-prefix = "browser" } }
   }])
 }
 resource "aws_ecs_service" "registry" {
@@ -189,6 +208,7 @@ resource "aws_ecs_service" "registry" {
     ignore_changes = [desired_count]
   }
 
+  deployment_maximum_percent        = 150
   wait_for_steady_state             = true
   health_check_grace_period_seconds = 60
   network_configuration {
@@ -198,7 +218,7 @@ resource "aws_ecs_service" "registry" {
   }
   load_balancer {
     target_group_arn = aws_lb_target_group.registry[0].arn
-    container_name   = "registry"
+    container_name   = "browser"
     container_port   = 8080
   }
   depends_on = [aws_route_table_association.workload, aws_lb_listener_certificate.registry, aws_lb_listener_rule.publish, aws_lb_listener_rule.catalog, aws_iam_role_policy.registry, aws_wafv2_web_acl_association.edge]
