@@ -84,11 +84,16 @@ resource "aws_ecs_task_definition" "solo" {
   ])
 }
 resource "aws_ecs_service" "solo" {
-  name                               = local.name
-  cluster                            = aws_ecs_cluster.solo.id
-  launch_type                        = "FARGATE"
-  task_definition                    = aws_ecs_task_definition.solo.arn
-  desired_count                      = 2
+  name            = local.name
+  cluster         = aws_ecs_cluster.solo.id
+  launch_type     = "FARGATE"
+  task_definition = aws_ecs_task_definition.solo.arn
+  desired_count   = 2
+
+  lifecycle {
+    ignore_changes = [desired_count]
+  }
+
   deployment_maximum_percent         = 150
   deployment_minimum_healthy_percent = 100
   wait_for_steady_state              = true

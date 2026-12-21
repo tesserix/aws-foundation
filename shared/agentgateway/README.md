@@ -6,9 +6,9 @@ The [Solo.io ECS stack](solo/) belongs only to AWS platform account
 one ALB. Neither product production nor devtest owns a gateway. Nightly product
 shutdown must never stop the shared service.
 
-**Release status** — pre-cutover infrastructure and local synthetic tests.
-This is not evidence of successful cloud deployment. Follow the
-[platform delivery runbook](../../docs/operations/agentgateway-workflow-delivery.md).
+The dedicated [Platform runtime](../agent-runtime/) stops both services at
+23:00 Melbourne time and checks again at 23:30. Start both manually when needed.
+See the [platform delivery runbook](../../docs/operations/agentgateway-workflow-delivery.md).
 The [earlier AgentCore design](legacy-agentcore.md) is historical.
 Do not apply the Terraform root in this directory, the old bootstrap or the
 old Sydney DNS stack. The dispatch workflow allows only `solo/` and `gcp/`.
