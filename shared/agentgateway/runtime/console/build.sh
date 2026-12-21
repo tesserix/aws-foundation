@@ -3,5 +3,8 @@ cp /overlay/Overview.tsx /overlay/platform.css src/
 cp /overlay/playgroundApi.ts src/api/
 node /overlay/adapt.mjs
 node scripts/generate-schema.mjs
+cp /overlay/compile-validators.mjs /overlay/validators.test.mjs /overlay/config.fixture.json ./
+node compile-validators.mjs
+node --disallow-code-generation-from-strings validators.test.mjs
 VITE_ROUTER_BASE_PATH=/ VITE_AGENTGATEWAY_API=/console pnpm exec vite build --base=/console/
 cp ../LICENSE dist/LICENSE

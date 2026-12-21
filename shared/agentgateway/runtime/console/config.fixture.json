@@ -1,0 +1,1 @@
+{"llm":{"policies":{"localRateLimit":[{"key":"jwt.client_id","type":"requests","maxTokens":60,"tokensPerFill":60,"fillInterval":"60s"},{"key":"jwt.client_id","type":"tokens","maxTokens":50000,"tokensPerFill":50000,"fillInterval":"60s"}]}}}
