@@ -132,6 +132,39 @@ resource "aws_wafv2_web_acl" "edge" {
     allow {}
   }
   rule {
+    name     = "ChatBurst"
+    priority = 0
+    action {
+      block {
+        custom_response { response_code = 429 }
+      }
+    }
+    statement {
+      rate_based_statement {
+        aggregate_key_type    = "IP"
+        evaluation_window_sec = 60
+        limit                 = 120
+        scope_down_statement {
+          regex_match_statement {
+            regex_string = "^/(v1/chat/completions|console/chat)$"
+            field_to_match {
+              uri_path {}
+            }
+            text_transformation {
+              priority = 0
+              type     = "NONE"
+            }
+          }
+        }
+      }
+    }
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "AgentGatewayChatBurst"
+      sampled_requests_enabled   = false
+    }
+  }
+  rule {
     name     = "SourceBurst"
     priority = 1
     action {

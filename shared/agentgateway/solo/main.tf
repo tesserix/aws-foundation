@@ -88,6 +88,7 @@ resource "aws_ecs_task_definition" "solo" {
       user         = "1000:1000", readonlyRootFilesystem = true,
       portMappings = [{ containerPort = 8080 }], logConfiguration = local.logging,
       environment = [
+        { name = "MACHINE_CLIENTS", value = jsonencode(var.clients) },
         { name = "BROWSER_APP", value = var.browser_client_id },
         { name = "BEDROCK_MODEL", value = var.bedrock_model },
         { name = "VERTEX_MODEL", value = var.vertex_model },

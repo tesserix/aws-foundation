@@ -1,4 +1,6 @@
 {
+  "compliance-review": {"model": "qwen.qwen3-235b-a22b-2507-v1:0", "region": "ap-south-1", "input": 0.26, "output": 1.04},
+  "coparenting-eval": {"model": "mistral.ministral-3-14b-instruct", "region": "ap-south-1", "input": 0.24, "output": 0.24},
   "bedrock-chat": {"model": "openai.gpt-oss-20b-1:0", "region": "ap-south-1", "input": 0.08, "output": 0.35},
   "bedrock-gpt-oss-120b": {"model": "openai.gpt-oss-120b-1:0", "region": "ap-south-1", "input": 0.18, "output": 0.71},
   "bedrock-gemma-4b": {"model": "google.gemma-3-4b-it", "region": "ap-south-1", "input": 0.05, "output": 0.09},
