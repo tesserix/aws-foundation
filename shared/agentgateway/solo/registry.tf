@@ -93,6 +93,13 @@ resource "aws_lb_listener_rule" "publish" {
   condition {
     http_request_method { values = ["POST"] }
   }
+  # Select the rule before ALB validates the same event in the signed JWT.
+  condition {
+    http_header {
+      http_header_name = "X-Publisher-Event"
+      values           = [local.publisher_events[count.index]]
+    }
+  }
 }
 resource "aws_lb_listener_rule" "catalog" {
   count        = local.registry_count

@@ -122,6 +122,7 @@ run "registry_isolated_publisher" {
       !aws_ecs_service.registry[0].network_configuration[0].assign_public_ip &&
       length(aws_lb_listener_rule.publish) == 2 &&
       alltrue([for i, rule in aws_lb_listener_rule.publish :
+        anytrue([for c in rule.condition : try(one(c.http_header).http_header_name == "X-Publisher-Event" && contains(one(c.http_header).values, ["push", "workflow_dispatch"][i]), false)]) &&
         length(rule.action[0].jwt_validation[0].additional_claim) == 7 &&
         alltrue([for claim in rule.action[0].jwt_validation[0].additional_claim :
           length(claim.values) == 1 && (claim.name != "event_name" || contains(claim.values, ["push", "workflow_dispatch"][i]))
