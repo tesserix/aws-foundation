@@ -113,3 +113,11 @@ It forwards only the publisher key on the separate GitHub publication path.
 After rollout, refresh /skills and a catalog detail URL. Check /v0/session
 returns authenticated and admin for an approved Google login. Unsigned direct
 requests must redirect to Cognito. Publisher access remains tenant scoped.
+
+The gateway also serves live catalog reads through its existing Google session.
+For example, open `https://agentgateway.tesserix.app/v0/agents?namespace=roamie`
+or `https://agentgateway.tesserix.app/v0/skills?namespace=roamie`. The listener
+rewrites the host and routes GETs to the same registry target group. Edit the
+catalog in the registry. A subsequent read through the gateway sees the same
+records without a sync job. This does not deploy agents, import Kubernetes
+resources, or turn unreviewed catalog entries into active gateway routes.

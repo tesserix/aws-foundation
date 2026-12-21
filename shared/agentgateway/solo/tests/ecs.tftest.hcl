@@ -109,6 +109,17 @@ run "registry_isolated_publisher" {
   }
   assert {
     condition = (
+      aws_lb_listener_rule.gateway_catalog[0].action[0].type == "authenticate-cognito" &&
+      one(aws_lb_listener_rule.gateway_catalog[0].action[0].authenticate_cognito).session_cookie_name == "GatewaySession" &&
+      one(one(one(aws_lb_listener_rule.gateway_catalog[0].transform).host_header_rewrite_config).rewrite).replace == "aregistry.tesserix.app" &&
+      anytrue([for c in aws_lb_listener_rule.gateway_catalog[0].condition : try(one(c.http_request_method).values == toset(["GET"]), false)]) &&
+      alltrue([for path in ["/v0/skills", "/v0/agents", "/v0/tools", "/v0/mcpservers"] : can(regex(local.gateway_catalog_path, path))]) &&
+      alltrue([for path in ["/v0/apply", "/v0/settings/api-credentials", "/v0/agentgateway/import", "/v1/chat/completions"] : !can(regex(local.gateway_catalog_path, path))])
+    )
+    error_message = "Share only authenticated catalog reads through the gateway."
+  }
+  assert {
+    condition = (
       alltrue([for path in ["/skills", "/skills/demo", "/agents", "/tools/", "/mcpservers", "/prompts", "/blueprints", "/workflows", "/settings/api-credentials", "/onboarding", "/v0/skills", "/assets/main.js", "/oauth2/idpresponse", "/"] :
         anytrue([for pattern in local.catalog_paths : can(regex(pattern, path))])
       ]) &&
