@@ -1,15 +1,45 @@
-# Product-owned development runtime controls
+# Development runtime controls
 
-The owner requested independent GitHub start/stop workflows for Mark8ly,
-Roamie, Helivanta and Home Chef, with shutdown from 1 AM Sydney time.
-Co-parenting, the blog and AWS foundation remain live and are excluded. No automatic morning start was requested.
+## Roamie in the public foundation repository
 
-Each product owns `.github/workflows/dev-sleep.yml`,
-`infra/aws/dev-runtime.json`, its controller and tests. Identical small Node
-controllers live in the independent product repositories so no product needs
-cross-repository checkout permissions or a mutable remote script dependency.
-Their manifests identify the exact current dev targets; synchronize controller
-fixes across the four repositories when needed.
+Keep `tesserix/aws-foundation` public. The [workflow](../../../.github/workflows/roamie-dev-sleep.yml)
+runs the controller and manifest in [roamie](roamie/) directly. It needs no
+product checkout, PAT, dispatch token or product Actions minutes. Administrators
+can still change visibility subject to organization policies.
+
+Stop runs at 23:00 and 23:30 Australia/Melbourne. Delayed scheduled stops are
+blocked from 07:00 until 23:00. Manual status, start and stop share one concurrency
+group. There is no morning start. GitHub can drop runs or
+[disable schedules after 60 inactive days](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).
+Check the first overnight run and recovery checkpoint. Re-enable disabled schedules
+and use manual stop if needed.
+
+### Cutover during Melbourne daylight
+
+1. Publish the foundation workflow and controller together to protected main.
+   Keep the old schedule available until cutover. Repository variable `ROAMIE_DEV_AUTO_SHUTDOWN=false` pauses only Roamie.
+2. Review the Terraform plan for the Roamie trust change only.
+   Apply through the foundation process. The previous product identity loses
+   access at this point. Review all changes to OIDC-capable main workflows.
+3. Run **Roamie development start / stop** with **status**. Verify the SSM
+   checkpoint, Lambda reservation, Media and ReminderWorker. Retire the old
+   product pipeline before its next trigger. Avoid overlapping product deployments
+   because GitHub concurrency groups are repository-local.
+4. Keep the central gateway in platform account `916521377677` running at all times.
+   No development runtime role may change its capacity.
+
+Run from the foundation repository root.
+
+```sh
+actionlint .github/workflows/roamie-dev-sleep.yml
+node --test shared/development/runtime-control/roamie/*.test.mjs
+```
+
+## Other products
+
+Mark8ly, Helivanta and Home Chef retain product-local workflows under
+`.github/workflows/dev-sleep.yml` and controllers in `infra/aws`.
+Co-parenting, the blog and shared infrastructure remain outside shutdown.
 
 GitHub cron `7 14-16 * * *` makes three attempts covering both Sydney UTC
 offsets. The controller permits scheduled stops only between 1 AM and 7 AM
@@ -50,11 +80,9 @@ Account `737498657979`, region `ap-south-1`, SSO profile
 `tesserix-development`. The backend key is
 `shared/development/runtime-control.tfstate` in the existing shared state bucket.
 
-This root owns exactly four `github-development-runtime-<product>` IAM roles
-and their four inline policies. Each role trusts only its verified repository
-OIDC subject in the `development-runtime` environment. Roamie and Helivanta use
-GitHub's immutable repository-ID subject prefixes; Mark8ly uses its verified
-default name-based subject. Every role limits writes to its own dev targets and
+This root owns four IAM roles and four inline policies. Roamie trusts the
+immutable foundation repository ID with the main branch ref. The other products
+use their verified repository subjects in `development-runtime`. Every role limits writes to its own dev targets and
 its own `/platform/development-runtime/<product>` standard SSM String. These
 parameters contain names and capacity settings, never application credentials.
 
@@ -62,7 +90,7 @@ ECS service and scalable-target ARNs are exact allowlists. Lambda controls also
 require the owning product and dev tags. No application-secret, RDS, networking,
 resource-deletion, IAM administration or deployment permission is granted.
 
-The four GitHub repositories have a separate `development-runtime` environment
+The other product repositories have a separate `development-runtime` environment
 with a custom main-branch-only policy and no required reviewers or secrets.
 Existing development/production environments were not changed. This allows
 scheduled jobs while preventing feature-branch OIDC use of these roles.
@@ -91,7 +119,7 @@ scalable target is replaced. Production remains outside this control plane.
 
 ## Verification commands
 
-Each product:
+For product-local workflows:
 
 ```sh
 node --check infra/aws/scripts/dev-runtime.mjs
