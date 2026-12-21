@@ -85,3 +85,21 @@ override_resource {
 override_resource {
   target = aws_ssm_parameter.client["agentic-registry"]
 }
+
+run "gateway_database_budget" {
+  command = plan
+  assert {
+    condition = (
+      one(aws_security_group.client["agentgateway"].egress).from_port == 5432 &&
+      one(aws_security_group.client["agentgateway"].egress).to_port == 5432 &&
+      jsondecode(local.postgres.connection-budget)["agentgateway"] == 6
+    )
+    error_message = "Allow two database connections for each of at most three gateway tasks."
+  }
+}
+override_resource {
+  target = aws_security_group.client["agentgateway"]
+}
+override_resource {
+  target = aws_ssm_parameter.client["agentgateway"]
+}

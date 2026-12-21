@@ -100,6 +100,7 @@ run "registry_isolated_publisher" {
   command = plan
   variables {
     registry = {
+      browser_image      = "916521377677.dkr.ecr.ap-south-1.amazonaws.com/agentic-registry@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
       image              = "916521377677.dkr.ecr.ap-south-1.amazonaws.com/agentic-registry@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       secret_arn         = "arn:aws:secretsmanager:ap-south-1:916521377677:secret:platform/agentic-registry-AbCd12"
       certificate_arn    = "arn:aws:acm:ap-south-1:916521377677:certificate/22222222-2222-2222-2222-222222222222"
@@ -108,15 +109,33 @@ run "registry_isolated_publisher" {
   }
   assert {
     condition = (
+      alltrue([for path in ["/skills", "/skills/demo", "/agents", "/tools/", "/mcpservers", "/prompts", "/blueprints", "/workflows", "/settings/api-credentials", "/onboarding", "/v0/skills", "/assets/main.js", "/oauth2/idpresponse", "/"] :
+        anytrue([for pattern in local.catalog_paths : can(regex(pattern, path))])
+      ]) &&
+      alltrue([for pattern in local.catalog_paths :
+        length(pattern) <= 128 && !can(regex(pattern, "/admin")) && !can(regex(pattern, "/skills/a/b"))
+      ]) &&
+      anytrue([for c in aws_lb_listener_rule.catalog[0].condition : try(one(c.path_pattern).regex_values == toset(local.catalog_paths), false)]) &&
+      anytrue([for c in aws_lb_listener_rule.catalog[0].condition : try(tolist(one(c.http_request_method).values) == tolist(["GET"]), false)])
+    )
+    error_message = "Allow authenticated registry deep links and refreshes only on supported GET routes."
+  }
+  assert {
+    condition = (
       length(aws_security_group.publisher) == 0 &&
       aws_lb_listener_rule.catalog[0].action[0].type == "authenticate-cognito" &&
       aws_lb_listener_rule.readiness.action[0].type == "authenticate-cognito" &&
-      local.registry_environment.AUTH_MODE == "jwks" &&
+      local.registry_environment.AUTH_MODE == "trusted-header" &&
+      local.registry_environment.ADDR == "127.0.0.1:8081" &&
+      length(jsondecode(aws_ecs_task_definition.registry[0].container_definitions)) == 2 &&
+      !can(jsondecode(aws_ecs_task_definition.registry[0].container_definitions)[1].secrets) &&
+      aws_lb_listener_rule.catalog[1].action[0].type == "authenticate-cognito" &&
+      anytrue([for c in aws_lb_listener_rule.catalog[1].condition : try(contains(one(c.path_pattern).values, "/v0/*"), false)]) &&
       local.registry_environment.AUTO_MIGRATE == "false" &&
       length(aws_subnet.workload) == 4 &&
       length(aws_route_table_association.workload) == 4 &&
       length(distinct([for subnet in aws_subnet.workload : subnet.cidr_block])) == 4 &&
-      local.registry_environment.AUTH_TRUSTED_PROXY == "false" &&
+      local.registry_environment.AUTH_TRUSTED_PROXY == "true" &&
       aws_lb_listener.publisher[0].port == 8443 &&
       aws_lb_listener.publisher[0].default_action[0].type == "fixed-response" &&
       !aws_ecs_service.registry[0].network_configuration[0].assign_public_ip &&
@@ -143,6 +162,7 @@ run "publisher_only_on_separate_port" {
     registry = {
       enable_github_ingress = true
 
+      browser_image      = "916521377677.dkr.ecr.ap-south-1.amazonaws.com/agentic-registry@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
       image              = "916521377677.dkr.ecr.ap-south-1.amazonaws.com/agentic-registry@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       secret_arn         = "arn:aws:secretsmanager:ap-south-1:916521377677:secret:platform/agentic-registry-AbCd12"
       certificate_arn    = "arn:aws:acm:ap-south-1:916521377677:certificate/22222222-2222-2222-2222-222222222222"
