@@ -69,6 +69,5 @@ jobs:
       - name: Change this product's development runtime
         env:
           ACTION: ${{ github.event_name == 'schedule' && 'stop' || inputs.action }}
-          ROAMIE_DEV_AGENT_GATEWAY: ${{ vars.ROAMIE_DEV_AGENT_GATEWAY }}
           SCHEDULED: ${{ github.event_name == 'schedule' }}
         run: node shared/development/runtime-control/roamie/dev-runtime.mjs "$ACTION"

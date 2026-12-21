@@ -17,18 +17,16 @@ and use manual stop if needed.
 ### Cutover during Melbourne daylight
 
 1. Publish the foundation workflow and controller together to protected main.
-   Keep the old schedule available until cutover. Leave `ROAMIE_DEV_AGENT_GATEWAY`
-   unset. Repository variable `ROAMIE_DEV_AUTO_SHUTDOWN=false` pauses only Roamie.
-2. Review the Terraform plan for the Roamie trust change and one new ECS ARN.
+   Keep the old schedule available until cutover. Repository variable `ROAMIE_DEV_AUTO_SHUTDOWN=false` pauses only Roamie.
+2. Review the Terraform plan for the Roamie trust change only.
    Apply through the foundation process. The previous product identity loses
    access at this point. Review all changes to OIDC-capable main workflows.
 3. Run **Roamie development start / stop** with **status**. Verify the SSM
    checkpoint, Lambda reservation, Media and ReminderWorker. Retire the old
    product pipeline before its next trigger. Avoid overlapping product deployments
    because GitHub concurrency groups are repository-local.
-4. Only after the private AgentGateway service exists at zero tasks without
-   autoscaling, set `ROAMIE_DEV_AGENT_GATEWAY=true` here and verify status.
-   Keep it enabled after the first three-service checkpoint.
+4. Keep the central gateway in platform account `916521377677` running at all times.
+   No development runtime role may change its capacity.
 
 Run from the foundation repository root.
 

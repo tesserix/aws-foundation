@@ -82,13 +82,13 @@ run "wrong_account_refused" {
   expect_failures = [data.aws_caller_identity.current]
 }
 
-run "roamie_gateway_is_an_exact_runtime_target" {
+run "roamie_cannot_control_the_platform_gateway" {
   command = plan
   assert {
     condition = toset(one([for statement in jsondecode(aws_iam_role_policy.runtime["roamie"].policy).Statement : statement.Resource if statement.Sid == "OwnEcsServices"])) == toset([
-      for name in ["Media", "ReminderWorker", "AgentGateway"] : "arn:aws:ecs:ap-south-1:737498657979:service/roamie-development-ClusterCluster-cdnsmxwn/${name}"
+      for name in ["Media", "ReminderWorker"] : "arn:aws:ecs:ap-south-1:737498657979:service/roamie-development-ClusterCluster-cdnsmxwn/${name}"
     ])
-    error_message = "Only the three named Roamie development services may be controlled."
+    error_message = "Only the two Roamie product services may be controlled."
   }
 }
 

@@ -149,14 +149,6 @@ export async function control({ action, config, aws, scheduled = false, now = ()
     const response = await aws('ssm', 'get-parameter', { Name: name, WithDecryption: false });
     assert.equal(response.Parameter.Type, 'String');
     snapshot = JSON.parse(response.Parameter.Value);
-    // The gateway is created parked without autoscaling. Accept only the original
-    // two-service checkpoint during enrollment, then persist all three on the next write.
-    const gateway = config.services[2];
-    if (config.product === 'roamie' && snapshot.services?.length === 2 &&
-        config.services.length === 3 && gateway.service === 'AgentGateway') {
-      validateSnapshot(snapshot, { ...config, services: config.services.slice(0, 2) });
-      snapshot.services.push({ ...gateway, desiredCount: 1, scaling: null });
-    }
     validateSnapshot(snapshot, config);
   } catch (error) {
     if (error.code !== 'ParameterNotFound') throw error;
@@ -229,9 +221,6 @@ export function awsCli(config) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const config = JSON.parse(await readFile(new URL('./dev-runtime.json', import.meta.url), 'utf8'));
-    if (process.env.ROAMIE_DEV_AGENT_GATEWAY === 'true') {
-      config.services.push({ cluster: config.services[0].cluster, service: 'AgentGateway' });
-    }
     const result = await control({ action: process.argv[2], config, aws: awsCli(config), scheduled: process.env.SCHEDULED === 'true' });
     const summary = `${JSON.stringify(result, null, 2)}\n`;
     process.stdout.write(summary);

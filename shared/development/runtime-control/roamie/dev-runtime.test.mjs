@@ -239,19 +239,11 @@ test('a scheduled stop delayed during discovery cannot change workloads in dayti
   assert.deepEqual(writes(f), []);
 });
 
-test('parked Roamie keeps its checkpoint when the private gateway is enrolled', async () => {
+test('Roamie shutdown has no shared platform gateway target', async () => {
   const { readFile } = await import('node:fs/promises');
   const base = JSON.parse(await readFile(new URL('./dev-runtime.json', import.meta.url)));
   const f = fixture();
   await control({ action: 'stop', config: base, aws: f.aws });
-  const expanded = { ...base, services: [...base.services, { cluster: base.services[0].cluster, service: 'AgentGateway' }] };
-  f.calls = [];
-  await control({ action: 'start', config: expanded, aws: f.aws });
-  assert.equal(f.functions.get('roamie-development-api'), 2);
   assert.deepEqual(f.calls.filter(c => c.operation === 'update-service').map(c => c.input.service),
-    ['Media', 'ReminderWorker', 'AgentGateway']);
-  await control({ action: 'stop', config: expanded, aws: f.aws, scheduled: true,
-    now: () => new Date('2026-12-15T12:00:00Z') });
-  assert.equal(f.desired, 0);
-  await assert.rejects(control({ action: 'start', config: base, aws: f.aws }), /Incomplete ECS snapshot/);
+    ['Media', 'ReminderWorker']);
 });

@@ -40,7 +40,7 @@ locals {
     roamie = {
       subject = "repo:tesserix@263674381/aws-foundation@1487723365:ref:refs/heads/main"
       services = [
-        for name in ["Media", "ReminderWorker", "AgentGateway"] : "arn:aws:ecs:ap-south-1:737498657979:service/roamie-development-ClusterCluster-cdnsmxwn/${name}"
+        for name in ["Media", "ReminderWorker"] : "arn:aws:ecs:ap-south-1:737498657979:service/roamie-development-ClusterCluster-cdnsmxwn/${name}"
       ]
       scaling = ["arn:aws:application-autoscaling:ap-south-1:737498657979:scalable-target/0ec540f3670b584b4141a21664d7750f2e82", "arn:aws:application-autoscaling:ap-south-1:737498657979:scalable-target/0ec5c0cdf7e71ddb45cb92ae4c9cbb92fdc9"]
     }
