@@ -158,3 +158,30 @@ run "browser_callback_and_cognito_egress" {
     error_message = "Allow the ALB to process Google's Cognito callback and reach the token endpoint."
   }
 }
+
+run "cutover_is_opt_in" {
+  command = plan
+  assert {
+    condition     = length(aws_security_group.https) == 0
+    error_message = "New installations must start with probes only."
+  }
+}
+run "cutover_opens_only_authenticated_tls" {
+  command = plan
+  variables { public_https = true }
+  assert {
+    condition = (
+      one(aws_security_group.https[0].ingress).from_port == 443 &&
+      one(aws_security_group.https[0].ingress).to_port == 443 &&
+      aws_lb_listener_rule.readiness.action[0].type == "authenticate-cognito" &&
+      aws_lb_listener.tls.default_action[0].type == "fixed-response" &&
+      aws_ecs_service.solo.deployment_minimum_healthy_percent == 100
+    )
+    error_message = "Do not expose publisher, admin or task ports during HTTPS cutover."
+  }
+}
+
+run "short_cognito_identifier" {
+  command = plan
+  variables { clients = { weather = "abc1234512345678901234567" } }
+}

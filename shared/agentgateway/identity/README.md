@@ -23,3 +23,19 @@ domain /oauth2/token with client_credentials. Only approved client IDs
 belong in clients. The proxy enforces token_use, scope, signature, issuer,
 expiry and client_id. The publisher uses a separate GitHub workflow token
 and tenant credential. It never receives a gateway machine credential.
+
+## Roamie clients and HTTPS activation
+
+Run `python3 clients.test.py` and render `python3 clients.py` for the
+tesserix-roamie-agent-clients CloudFormation stack. Validate the account,
+pool and region before deploying. The ten app clients have separate secrets
+at platform/agents/production/ followed by the agent name. The consumer
+must use its own identity and the model base https://agentgateway.tesserix.app/v1.
+No secret values belong in Terraform input or state. Verify a valid but
+unlisted client receives HTTP 403 before registering IDs. Add the client IDs
+to the gateway allowlist using a rolling update, then verify signed inference.
+
+Enable public_https only after testing the origin. This flag opens HTTPS
+on port 443 through the regional WAF. Browser GET requests require Cognito.
+Model POSTs require an approved machine token. The GitHub publisher
+has a separate switch for port 8443. Keep the probe addresses for staging.

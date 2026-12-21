@@ -24,6 +24,7 @@ jobs:
           cache: npm
           cache-dependency-path: shared/agentgateway/runtime/package-lock.json
       - run: node --test shared/agentgateway/identity/access.test.cjs
+      - run: python3 shared/agentgateway/identity/clients.test.py
       - run: npm ci && npm test && npm run build && npm audit --omit=dev
         working-directory: shared/agentgateway/runtime
       - name: Exercise Solo.io policy and both regional routes with synthetic providers
