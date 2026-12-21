@@ -85,6 +85,16 @@ hybrid storage. Use a separate database and restricted login on Platform Postgre
 with two connections per task and enough headroom for three tasks during rollout.
 Inject the connection URL through the ECS execution role from the dedicated
 platform/agentgateway-db secret. Never put credentials in Terraform variables.
-The native database resource APIs support changes across replicas. The deployment
-baseline, including the Cognito guard and regional routes, remains managed here.
+The native database resource APIs support changes across replicas. Both approved
+Google accounts have the same resource permissions. Cognito and rate limits
+remain file-managed. By default the two model aliases also stay file-managed.
+
+To transfer model ownership, first start an isolated gateway on the dedicated
+database with the same hybrid config and omit only `llm.models`. Use its local
+`PUT /api/config/resources/llm.model` collection endpoint with the rendered
+baseline models wrapped as `{"resources":[{"value": ...}]}`. On a second
+isolated task verify both aliases have database ownership and match the Mumbai
+targets. Only then set `console_database.models_seeded = true` for the service.
+Do not repeat the seed on redeploy or overwrite existing edits. Keep the
+adapter aliases bedrock-chat and vertex-chat for existing callers.
 Database request logging stays disabled. The platform page reports per-task counts.

@@ -58,8 +58,9 @@ variable "browser_client_id" {
 variable "console_database" {
   description = "Isolated Platform PostgreSQL connection for the native hybrid configuration store."
   type = object({
-    secret_arn = string
-    client_sg  = string
+    secret_arn    = string
+    client_sg     = string
+    models_seeded = optional(bool, false)
   })
   default = null
   validation {

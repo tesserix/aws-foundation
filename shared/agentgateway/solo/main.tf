@@ -9,6 +9,7 @@ locals {
   })
   baseline = replace(replace(replace(replace(file("${path.module}/config.json"), "CLIENT_ID", join("','", values(var.clients))), "BEDROCK_MODEL", var.bedrock_model), "VERTEX_MODEL", var.vertex_model), "BROWSER_APP", var.browser_client_id)
   config = var.console_database == null ? local.baseline : jsonencode(merge(jsondecode(local.baseline), {
+    llm = { for key, value in jsondecode(local.baseline).llm : key => value if key != "models" || !try(var.console_database.models_seeded, false) }
     config = {
       storage  = { mode = "hybrid" }
       database = { url = "$GATEWAY_DATABASE_URL", maxConnections = 2 }
