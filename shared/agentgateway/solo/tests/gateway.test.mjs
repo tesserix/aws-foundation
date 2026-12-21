@@ -81,6 +81,16 @@ test('stable gateway supports both backends and enforces the production policy',
   const mock = `
     import { createServer } from 'node:http';
     import { handler } from './solo.mjs';
+    import { CognitoJwtVerifier } from 'aws-jwt-verify';
+    // Only replace JWKS discovery, leaving signature and claim checks intact.
+    const create=CognitoJwtVerifier.create.bind(CognitoJwtVerifier);
+    CognitoJwtVerifier.create=(...args)=>{
+      const verifier=create(...args);
+      verifier.cacheJwks(${jwt.jwks});
+      return verifier;
+    };
+    process.env.BROWSER_APP='browser';
+    process.env.MACHINE_CLIENTS=JSON.stringify({probe:'test-client'});
     createServer(handler(false)).listen(8080);
     createServer(async (req,res)=>{
       const chunks=[];
@@ -144,19 +154,29 @@ test('stable gateway supports both backends and enforces the production policy',
   assert.equal(await status(token('test-client', { token_use: 'id' })), 403);
   assert.equal(await status(token('test-client', { scope: 'agentgateway/invoke-extra' })), 403);
   assert.equal(await status(token('unapproved')), 403);
-  const browser = token('browser', { scope: 'openid email profile' });
+  const browser = token('browser', { scope: 'openid email profile', username: 'Google_123' });
   assert.equal(await status(browser), 403);
   const origin = 'http://' + docker('port', id, '8080');
   const page = await fetch(origin);
   assert.match(await page.text(), /\/console\/assets\//);
-  for (const path of ['/llm/playground', '/llm/models', '/platform', '/raw-config', '/settings/ui']) {
+  for (const path of [
+    '/llm/playground',
+    '/llm/models',
+    '/platform',
+    '/raw-config',
+    '/settings/ui',
+  ]) {
     const ui = await fetch(origin + path);
     assert.equal(ui.status, 200);
     assert.match(await ui.text(), /agentgateway/);
   }
   const summary = await fetch(origin + '/console/api/config');
-  assert.equal(summary.status, 200);
-  assert.doesNotMatch(await summary.text(), /test-client|jwks|127[.]0[.]0[.]1/);
+  assert.equal(summary.status, 403);
+  const authenticated = await fetch(origin + '/console/api/config', {
+    headers: { 'x-amzn-oidc-accesstoken': browser, 'x-amzn-oidc-identity': 'browser' },
+  });
+  assert.equal(authenticated.status, 200);
+  assert.ok((await authenticated.json()).llm.models.length);
   const playground = (access) =>
     fetch(origin + '/console/chat', {
       method: 'POST',
@@ -164,6 +184,7 @@ test('stable gateway supports both backends and enforces the production policy',
         'content-type': 'application/json',
         origin: 'https://agentgateway.tesserix.app',
         'x-amzn-oidc-accesstoken': access,
+        'x-amzn-oidc-identity': 'browser',
       },
       body: JSON.stringify({
         model: 'bedrock-chat',

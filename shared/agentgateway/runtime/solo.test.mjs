@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { handler } from './solo.mjs';
+import { handler as createHandler } from './solo.mjs';
+
+const handler = (internal, send, token, verify) =>
+  createHandler(internal, send, token, verify, async () => 'probe');
 
 test('only bounded chat reaches the gateway, with no spoofed client attribution', async (t) => {
   const calls = [];
@@ -90,7 +93,7 @@ test('console exposes only safe fields and rejects cross-origin tests', async (t
     assert.equal((await fetch(base + path)).status, path.endsWith('/raw') ? 403 : 404);
   }
   const cfg = await fetch(base + '/console/api/config');
-  assert.equal(cfg.status, 200);
+  assert.equal(cfg.status, 403);
   assert.doesNotMatch(await cfg.text(), /private/);
   const denied = await fetch(base + '/console/chat', {
     method: 'POST',
@@ -171,14 +174,22 @@ test('Mumbai aliases route by name and report uncached USD token rates', async (
     provider: name.startsWith('vertex-') ? 'openai' : 'bedrock',
   }));
   const server = createServer(
-    handler(false, async (url, init) => {
-      if (url.endsWith('/completions'))
-        return Response.json({ model: JSON.parse(init.body).model });
-      if (url.endsWith('/runtime'))
-        return Response.json({ build: { version: 'test' }, configReload: { synchronized: true } });
-      if (url.endsWith('/ready')) return new Response('ok');
-      return Response.json({ llm: { models, policies: { localRateLimit: [] } } });
-    }),
+    handler(
+      false,
+      async (url, init) => {
+        if (url.endsWith('/completions'))
+          return Response.json({ model: JSON.parse(init.body).model });
+        if (url.endsWith('/runtime'))
+          return Response.json({
+            build: { version: 'test' },
+            configReload: { synchronized: true },
+          });
+        if (url.endsWith('/ready')) return new Response('ok');
+        return Response.json({ llm: { models, policies: { localRateLimit: [] } } });
+      },
+      undefined,
+      async () => true,
+    ),
   );
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => server.close());

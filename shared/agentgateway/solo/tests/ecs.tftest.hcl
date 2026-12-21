@@ -55,7 +55,7 @@ run "deny_public_probe" {
 run "regional_abuse_protection" {
   command = plan
   assert {
-    condition     = aws_wafv2_web_acl.edge.scope == "REGIONAL" && length(aws_wafv2_web_acl.edge.rule) == 1
+    condition     = aws_wafv2_web_acl.edge.scope == "REGIONAL" && length(aws_wafv2_web_acl.edge.rule) == 2
     error_message = "The HTTPS entrypoint needs a regional per-IP ceiling."
   }
 }
@@ -270,9 +270,17 @@ run "only_regional_bedrock_models_can_be_invoked" {
   command = plan
   assert {
     condition = toset(jsondecode(aws_iam_role_policy.invoke.policy).Statement[0].Resource) == toset([
-      for id in ["openai.gpt-oss-20b-1:0", "openai.gpt-oss-120b-1:0", "google.gemma-3-4b-it", "mistral.ministral-3-3b-instruct", "qwen.qwen3-32b-v1:0", "moonshotai.kimi-k2.5"] :
+      for id in ["openai.gpt-oss-20b-1:0", "openai.gpt-oss-120b-1:0", "google.gemma-3-4b-it", "mistral.ministral-3-3b-instruct", "qwen.qwen3-32b-v1:0", "moonshotai.kimi-k2.5", "mistral.ministral-3-14b-instruct", "qwen.qwen3-235b-a22b-2507-v1:0"] :
       "arn:aws:bedrock:ap-south-1::foundation-model/${id}"
     ])
     error_message = "Grant only direct Mumbai invocations of the reviewed Bedrock models."
+  }
+}
+
+run "bounded_audit_alerts" {
+  command = plan
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.gateway) == 3 && alltrue([for alarm in aws_cloudwatch_metric_alarm.gateway : alarm.treat_missing_data == "notBreaching" && alarm.period == 300])
+    error_message = "Authentication, throttling and server failures need alarms that tolerate scheduled shutdown."
   }
 }

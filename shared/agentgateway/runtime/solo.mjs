@@ -1,4 +1,5 @@
 // ECS shares localhost between the policy gateway and this adapter.
+import { machine, audit, admin, capacity, guard } from './controls.mjs';
 import { manage, verifiedBrowser } from './management.mjs';
 import { consoleGet, record } from './console.mjs';
 import { createServer } from 'node:http';
@@ -26,7 +27,15 @@ async function accessToken() {
   return (await auth.getAccessToken()).token;
 }
 
-export function handler(internal, send = fetch, token = accessToken, verify = verifiedBrowser) {
+export function handler(
+  internal,
+  send = fetch,
+  token = accessToken,
+  verifyBrowser = verifiedBrowser,
+  identify = machine,
+  write = (event) => console.log(JSON.stringify(event)),
+) {
+  const enter = capacity();
   return async (req, res) => {
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), 110000);
@@ -41,6 +50,21 @@ export function handler(internal, send = fetch, token = accessToken, verify = ve
         res.writeHead(health.ok ? 200 : 503).end();
         return;
       }
+      const eventLog =
+        !internal && (req.method !== 'GET' || req.url.startsWith('/console/api/'))
+          ? audit(req, res, write)
+          : {};
+      const verify = async (req) => {
+        if (!(await verifyBrowser(req))) return false;
+        eventLog.actor = admin(req);
+        return true;
+      };
+      if (!internal && req.url.startsWith('/console/api/')) {
+        eventLog.operation = ['GET', 'POST', 'PUT', 'DELETE'].includes(req.method)
+          ? 'console-' + req.method
+          : 'other';
+        if (req.method === 'GET' && !(await verify(req))) return res.writeHead(403).end();
+      }
       if (
         !internal &&
         req.url.startsWith('/console/api/') &&
@@ -54,12 +78,26 @@ export function handler(internal, send = fetch, token = accessToken, verify = ve
         return await manage(req, res, send, verify, abort.signal);
       if (!internal && req.method === 'GET') return await consoleGet(req, res, send, verify);
       const browser = !internal && req.method === 'POST' && req.url === '/console/chat';
+      if (!internal) eventLog.operation = browser ? 'playground' : 'chat';
       if (browser && req.headers.origin !== 'https://agentgateway.tesserix.app')
         return res.writeHead(403).end();
       const bearer = browser ? req.headers['x-amzn-oidc-accesstoken'] : req.headers.authorization;
       if (!browser && (req.method !== 'POST' || req.url !== '/v1/chat/completions'))
         return res.writeHead(404).end();
       if (!internal && !bearer) return res.writeHead(401).end();
+      if (!internal) {
+        if (browser) {
+          if (!(await verify(req))) return res.writeHead(403).end();
+        } else {
+          const actor = await identify(bearer);
+          if (!actor) return res.writeHead(401).end();
+          eventLog.actor = actor;
+        }
+        if (res.destroyed) return;
+        const release = enter(eventLog.actor);
+        if (!release) return res.writeHead(429, { 'retry-after': '2' }).end();
+        res.once('close', release);
+      }
       const chunks = [];
       let size = 0;
       for await (const chunk of req) {
@@ -82,6 +120,13 @@ export function handler(internal, send = fetch, token = accessToken, verify = ve
         });
       } else {
         const body = validateRequest(event, chat);
+        eventLog.model = body.model;
+        const blocked = guard(body, eventLog.actor, browser);
+        if (blocked) {
+          eventLog.guard = 'blocked';
+          return res.writeHead(blocked).end();
+        }
+        eventLog.guard = 'passed';
         if (browser && (body.max_tokens > 1024 || body.stream || body.response_format))
           return res.writeHead(400).end();
         res.once('finish', () => record(body.model, res.statusCode));
@@ -97,9 +142,14 @@ export function handler(internal, send = fetch, token = accessToken, verify = ve
         if (
           Object.keys(body).some(
             (key) =>
-              !['model', 'messages', 'max_tokens', 'temperature', 'stream', 'response_format'].includes(
-                key,
-              ),
+              ![
+                'model',
+                'messages',
+                'max_tokens',
+                'temperature',
+                'stream',
+                'response_format',
+              ].includes(key),
           )
         ) {
           return res.writeHead(400).end();
@@ -119,6 +169,7 @@ export function handler(internal, send = fetch, token = accessToken, verify = ve
       }
       if (!response.ok) {
         await response.body?.cancel();
+        if (response.status === 429) res.setHeader('retry-after', '60');
         return res.writeHead(response.status).end();
       }
       res.setHeader(

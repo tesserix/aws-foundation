@@ -52,6 +52,43 @@ probe remains /ready. Configuration, logs and debug APIs are not published.
   automatic failover or the legacy AgentCore content guardrails. Require a
   separate content-safety and usage review before customer traffic.
 
+### Operator checks and limits
+
+The adapter verifies Cognito independently before paid forwarding. Each task
+admits four simultaneous chats per machine client or verified browser subject
+and 16 total. WAF applies a second approximate IP limit of 120 requests per
+minute across the two chat paths. A shared NAT can hit this before individual
+clients hit their quotas. Respect HTTP 429 and Retry-After when present.
+The adapter accepts text turns with only role and content, a temperature
+between 0 and 2, and rejects common private key and credential markers.
+This check cannot detect every secret, prompt injection or unsafe response.
+
+Chat and console API responses carry a server-generated X-Request-Id. Search
+the gateway CloudWatch log group by requestId. Adapter events contain the
+operation, verified client alias or hashed admin subject when available,
+model alias and guard outcome when evaluated, status and duration. Keep
+prompts, tokens and responses out of diagnostics. The five-minute alarms
+trigger at 20 authentication or permission denials, 10 throttles or three
+server errors observed by the adapter. Inspect the WAF metrics separately
+for edge blocks. Alarms have no notification destinations. Check target
+health separately because a stopped service emits no request events.
+
+### Restricted model exercises
+
+In a fresh playground chat, select one of the aliases below. Only verified
+administrators and the Platform probe may use them. Use one user message,
+no streaming and at most 1,024 output tokens. Start a new chat for each test.
+
+* For `compliance-review` use fictional or redacted public policy excerpts
+  up to 8,000 characters. Try “Policy requires quarterly access reviews.
+  Evidence shows a January review only.” Qwen should cite evidence, identify
+  gaps and refer decisions to a human. Check every claim against the source.
+  The email and long-number filters cannot establish that data is anonymous.
+* For `coparenting-eval` send exactly `schedule-change`. The gateway supplies
+  a fixed fictional Friday pickup exercise to Ministral. No real family data
+  is permitted on this Mumbai gateway. Production use requires Australian
+  processing, consent and family authorization checks in the product.
+
 ## Offline verification
 
 From `shared/agentgateway` with Docker, Node and Terraform installed, run
@@ -148,8 +185,8 @@ conversion, taxes and infrastructure costs can change the final invoice.
 The calculator does not store conversation history or aggregate spend. Check
 AWS billing and Google Cloud Billing for actual charges.
 
-* Keep `vertex-chat` for existing Roamie JSON schema requests. The remaining
-  aliases accept ordinary chat. Do not use them as schema fallbacks.
+* Keep `vertex-chat` for existing Roamie JSON schema requests. The other general-purpose
+  aliases accept ordinary chat. Exclude both restricted aliases from automatic routing. Do not use them as schema fallbacks.
 * Evaluate `bedrock-gemma-4b` and `bedrock-ministral-3b` for short extraction
   and summaries. Supply forecast data, venue details and opening times from
   tools. Never infer allergen safety from a menu description alone.
