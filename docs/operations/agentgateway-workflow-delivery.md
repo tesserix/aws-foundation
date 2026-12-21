@@ -12,8 +12,11 @@ the Sydney SCP exception or a product deployment role.
    platform gateway role, Mumbai ECS inventory, state bucket and Google project
    `tesseracthub-480811` (849928263410). Read access alone does not establish
    write access, entitlement or connectivity.
-2. Verify platform VPC and subnets from `/platform/network/*` in Mumbai. Use
-   two AZs with separate public and private subnets. Check HTTPS egress, NAT
+2. As in Mark8ly, read `/platform/network/vpc-id` and
+   `/platform/network/private-subnet-ids` directly from SSM in the owning
+   account. For this stack that account is platform. Only the public subnets
+   need explicit input from `module.network_platform.public_subnet_ids`.
+   Verify the platform VPC (10.30.0.0/16) and two distinct Mumbai AZs. Check HTTPS egress, NAT
    redundancy and Bedrock model availability in the platform account. Confirm
    the selected model supports regional invocation without inference profiles.
 3. Plan the immutable ECR repository in `shared/platform`. Review for unrelated

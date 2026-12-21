@@ -1,6 +1,31 @@
+data "aws_ssm_parameter" "vpc" {
+  name            = "/platform/network/vpc-id"
+  with_decryption = false
+  lifecycle {
+    postcondition {
+      condition     = self.type == "String" && can(regex("^vpc-[0-9a-f]+$", self.value))
+      error_message = "Expected the platform VPC identifier."
+    }
+  }
+}
+data "aws_ssm_parameter" "private" {
+  name            = "/platform/network/private-subnet-ids"
+  with_decryption = false
+  lifecycle {
+    postcondition {
+      condition     = self.type == "StringList" && alltrue([for id in split(",", self.value) : can(regex("^subnet-[0-9a-f]+$", id))])
+      error_message = "Expected platform private subnet IDs."
+    }
+  }
+}
+locals {
+  vpc_id          = nonsensitive(data.aws_ssm_parameter.vpc.value)
+  private_subnets = toset(split(",", nonsensitive(data.aws_ssm_parameter.private.value)))
+}
+
 resource "aws_security_group" "edge" {
   name   = "agentgateway-mumbai-edge"
-  vpc_id = var.vpc_id
+  vpc_id = local.vpc_id
   ingress {
     protocol    = "tcp"
     from_port   = 443
@@ -10,7 +35,7 @@ resource "aws_security_group" "edge" {
 }
 resource "aws_security_group" "tasks" {
   name   = "agentgateway-mumbai-tasks"
-  vpc_id = var.vpc_id
+  vpc_id = local.vpc_id
   ingress {
     protocol        = "tcp"
     from_port       = 8080
@@ -40,14 +65,14 @@ resource "aws_lb" "solo" {
   idle_timeout               = 120
   lifecycle {
     precondition {
-      condition     = length(var.public_subnets) >= 2 && length(var.private_subnets) >= 2 && length(setintersection(var.private_subnets, var.public_subnets)) == 0
+      condition     = length(var.public_subnets) >= 2 && length(local.private_subnets) >= 2 && length(setintersection(local.private_subnets, var.public_subnets)) == 0
       error_message = "Provide separate public and private subnets in two Mumbai availability zones."
     }
   }
 }
 resource "aws_lb_target_group" "solo" {
   name        = "agentgateway-mumbai"
-  vpc_id      = var.vpc_id
+  vpc_id      = local.vpc_id
   target_type = "ip"
   port        = 8080
   protocol    = "HTTP"

@@ -36,8 +36,6 @@ variable "certificate_arn" {
     error_message = "Use an issued Mumbai platform certificate covering agentgateway.tesserix.app."
   }
 }
-variable "vpc_id" { type = string }
-variable "private_subnets" { type = set(string) }
 variable "public_subnets" { type = set(string) }
 variable "ingress_cidrs" {
   description = "Static egress addresses for approved pre-cutover probes only."

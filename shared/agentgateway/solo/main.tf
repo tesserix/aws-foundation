@@ -99,7 +99,7 @@ resource "aws_ecs_service" "solo" {
   }
   network_configuration {
     security_groups  = [aws_security_group.tasks.id]
-    subnets          = var.private_subnets
+    subnets          = local.private_subnets
     assign_public_ip = false
   }
   load_balancer {
