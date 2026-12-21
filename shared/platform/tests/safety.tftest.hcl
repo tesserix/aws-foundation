@@ -57,3 +57,18 @@ run "gateway_adapter_is_immutable_and_scanned" {
     error_message = "Use one protected platform registry for the regional gateway adapter."
   }
 }
+
+run "registry_artifact_and_database_isolation" {
+  command = plan
+  assert {
+    condition     = aws_ecr_repository.registry.image_tag_mutability == "IMMUTABLE" && aws_ecr_repository.registry.image_scanning_configuration[0].scan_on_push && contains(keys(aws_security_group.client), "agentic-registry")
+    error_message = "The registry requires scanned immutable images and its own Postgres client group."
+  }
+}
+run "registry_database_budget" {
+  command = plan
+  assert {
+    condition     = one(aws_security_group.client["agentic-registry"].egress).from_port == 5432 && one(aws_security_group.client["agentic-registry"].egress).to_port == 5432 && jsondecode(local.postgres.connection-budget)["agentic-registry"] == 6
+    error_message = "Limit database egress and leave headroom on the shared micro instance."
+  }
+}

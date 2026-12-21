@@ -99,7 +99,7 @@ resource "aws_ecs_service" "solo" {
   }
   network_configuration {
     security_groups  = [aws_security_group.tasks.id]
-    subnets          = local.private_subnets
+    subnets          = [for k, subnet in aws_subnet.workload : subnet.id if startswith(k, "gateway_")]
     assign_public_ip = false
   }
   load_balancer {
@@ -107,5 +107,5 @@ resource "aws_ecs_service" "solo" {
     container_name   = "adapter"
     container_port   = 8080
   }
-  depends_on = [aws_wafv2_web_acl_association.edge, aws_lb_listener_rule.chat, aws_iam_role_policy.invoke, aws_iam_role_policy.pull]
+  depends_on = [aws_route_table_association.workload, aws_wafv2_web_acl_association.edge, aws_lb_listener_rule.chat, aws_iam_role_policy.invoke, aws_iam_role_policy.pull]
 }
