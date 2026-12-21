@@ -61,7 +61,7 @@ test('private probe reports readiness with no configuration or administration in
 test('console exposes only safe fields and rejects cross-origin tests', async (t) => {
   const server = createServer(
     handler(false, async (url) => {
-      assert.equal(url, 'http://127.0.0.1:15000/api/config/effective');
+      assert.equal(url, 'http://127.0.0.1:15000/api/config');
       return Response.json({
         llm: {
           models: [
@@ -86,7 +86,7 @@ test('console exposes only safe fields and rejects cross-origin tests', async (t
     '/console/quitquitquit',
     '/console/assets/%2e%2e%2fsolo.mjs',
   ]) {
-    assert.equal((await fetch(base + path)).status, 404);
+    assert.equal((await fetch(base + path)).status, path.endsWith('/raw') ? 403 : 404);
   }
   const cfg = await fetch(base + '/console/api/config');
   assert.equal(cfg.status, 200);
@@ -96,4 +96,60 @@ test('console exposes only safe fields and rejects cross-origin tests', async (t
     headers: { origin: 'https://other.example', 'x-amzn-oidc-accesstoken': 'bad' },
   });
   assert.equal(denied.status, 403);
+});
+
+test('only authenticated same-origin requests reach editable gateway resources', async (t) => {
+  const calls = [];
+  const server = createServer(
+    handler(
+      false,
+      async (url, init) => {
+        calls.push([url, init.method, init.headers]);
+        return Response.json({ resources: [] });
+      },
+      undefined,
+      async (req) => req.headers['x-amzn-oidc-data'] === 'signed',
+    ),
+  );
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const base = 'http://127.0.0.1:' + server.address().port + '/console/api/';
+  const put = (path, auth = 'signed', origin = 'https://agentgateway.tesserix.app') =>
+    fetch(base + path, {
+      method: 'PUT',
+      headers: {
+        origin,
+        'x-amzn-oidc-data': auth,
+        'content-type': 'application/json',
+        cookie: 'private',
+      },
+      body: JSON.stringify({
+        resources: [
+          {
+            value: {
+              name: 'test-alias',
+              provider: 'bedrock',
+              params: { awsRegion: 'ap-south-1' },
+              auth: { aws: {} },
+            },
+          },
+        ],
+      }),
+    });
+  const resource = 'config/resources/llm.model';
+  assert.equal((await put(resource, 'invalid')).status, 403);
+  assert.equal((await put(resource, 'signed', 'https://other.example')).status, 403);
+  for (const path of [
+    'quitquitquit',
+    'config/raw',
+    'config/resources/llm.model/%2Flogging',
+    'debug/tasks',
+  ]) {
+    assert.equal((await put(path)).status, 404);
+  }
+  assert.equal((await put(resource)).status, 200);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], 'http://127.0.0.1:15000/api/' + resource);
+  assert.equal(calls[0][1], 'PUT');
+  assert.equal(calls[0][2].cookie, undefined);
 });

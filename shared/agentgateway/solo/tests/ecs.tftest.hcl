@@ -159,8 +159,8 @@ run "browser_callback_and_cognito_egress" {
   command = plan
   assert {
     condition = (
-      anytrue([for c in aws_lb_listener_rule.readiness.condition : try(contains(one(c.path_pattern).regex_values, "^/(console/.*|oauth2/idpresponse)?$"), false)]) &&
-      anytrue([for c in aws_lb_listener_rule.readiness.condition : try(contains(one(c.http_request_method).values, "POST"), false)]) &&
+      anytrue([for c in aws_lb_listener_rule.readiness.condition : try(contains(one(c.path_pattern).regex_values, "^/(console/.*|oauth2/idpresponse|platform|raw-config|cel|settings|settings/.*|llm/.*|mcp/.*|traffic/.*)?$"), false)]) &&
+      aws_lb_listener_rule.readiness.action[0].type == "authenticate-cognito" &&
       aws_vpc_security_group_egress_rule.cognito.from_port == 443 &&
       aws_vpc_security_group_egress_rule.cognito.to_port == 443
     )
@@ -193,4 +193,44 @@ run "cutover_opens_only_authenticated_tls" {
 run "short_cognito_identifier" {
   command = plan
   variables { clients = { weather = "abc1234512345678901234567" } }
+}
+
+run "native_admin_uses_shared_postgres_and_keeps_admin_private" {
+  command = plan
+  variables {
+    console_database = {
+      secret_arn = "arn:aws:secretsmanager:ap-south-1:916521377677:secret:platform/agentgateway-db-abcdef"
+      client_sg  = "sg-0123456789abcdef0"
+    }
+  }
+  assert {
+    condition = (
+      jsondecode(local.config).llm.models == jsondecode(local.baseline).llm.models &&
+      contains(aws_ecs_service.solo.network_configuration[0].security_groups, var.console_database.client_sg) &&
+      jsondecode(jsondecode(aws_ecs_task_definition.solo.container_definitions)[0].command[1]).config.storage.mode == "hybrid" &&
+      jsondecode(aws_ecs_task_definition.solo.container_definitions)[0].secrets[0].name == "GATEWAY_DATABASE_URL" &&
+      !strcontains(aws_ecs_task_definition.solo.container_definitions, "postgres://") &&
+      !strcontains(aws_ecs_task_definition.solo.container_definitions, "15000")
+    )
+    error_message = "Use task-local admin and inject the isolated DB secret only in Solo."
+  }
+}
+
+run "seeded_console_owns_models_but_keeps_platform_policy" {
+  command = plan
+  variables {
+    console_database = {
+      secret_arn    = "arn:aws:secretsmanager:ap-south-1:916521377677:secret:platform/agentgateway-db-abcdef"
+      client_sg     = "sg-0123456789abcdef0"
+      models_seeded = true
+    }
+  }
+  assert {
+    condition = (
+      !can(jsondecode(local.config).llm.models) &&
+      jsondecode(local.config).llm.policies == jsondecode(local.baseline).llm.policies &&
+      jsondecode(local.config).llm.port == jsondecode(local.baseline).llm.port
+    )
+    error_message = "After seeding, only the model definitions move to the database."
+  }
 }

@@ -16,6 +16,6 @@ RUN apk upgrade --no-cache && rm -rf /usr/local/lib/node_modules/npm /usr/local/
 WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=ui /src/ui/dist ./dist
-COPY vertex.mjs solo.mjs console.mjs ./
+COPY --chmod=644 vertex.mjs solo.mjs console.mjs management.mjs ./
 USER node
 ENTRYPOINT ["node","solo.mjs"]

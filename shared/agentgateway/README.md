@@ -17,8 +17,8 @@ old Sydney DNS stack. The dispatch workflow allows only `solo/` and `gcp/`.
 
 | Request | Result |
 | --- | --- |
-| GET / | Cognito Google sign-in opens the read-only overview and Agentgateway playground. |
-| GET /console/* and POST /console/chat | Cognito-protected UI assets, selected runtime data and interactive tests. |
+| GET / | Cognito Google sign-in opens the native Agentgateway UI. |
+| /console/* | Native assets, authenticated management operations and interactive tests. |
 | POST /v1/chat/completions | Authenticated JSON chat with a model alias, messages and an integer max_tokens of 1–4096. Optional temperature and stream. The Vertex alias also accepts response_format for an object JSON schema. |
 | Other paths | Denied. Admin and metrics ports stay private. |
 
@@ -27,9 +27,10 @@ The gateway verifies the Cognito issuer, access token type, scope and signature,
 and removes the bearer token. The task signs Bedrock calls with AWS credentials.
 Vertex uses the platform task role and Google federation. No static provider keys.
 The public hostname must never be wired to the gateway's local admin interface.
-The adapter serves a limited build of the upstream UI pinned to the same release
+The adapter serves the upstream UI pinned to the same release
 as Solo. Update the archive checksum and revision in Dockerfile.solo when
-upgrading. The overview reads only selected fields from fixed loopback APIs.
+upgrading. The native home and /llm/playground use the existing Google session.
+The /platform overview reads selected fields from fixed loopback APIs.
 Counters show requests reaching each configured route on the responding task
 since it started. They reset on replacement and are not billing totals.
 
@@ -69,3 +70,31 @@ Synthetic signing keys and provider stubs check authorization, isolated request
 limits, model rewrites, regional SigV4 and Vertex forwarding. The test does not
 check live entitlement or token exchange. At each release verify the latest
 stable upstream tag and multi-architecture digest, then rerun these tests.
+
+
+## Administrator access
+
+Both approved Google identities have the same permissions. The ALB authenticates
+the console paths. The adapter validates the browser client, Google username,
+subject, scope and access token signature before proxying management requests.
+Writes also require the exact console origin. Machine client tokens do not grant
+admin access. Profile, shutdown, debug and file-replacement endpoints stay private.
+
+The optional console_database setting switches the gateway from read-only to
+hybrid storage. Use a separate database and restricted login on Platform Postgres,
+with two connections per task and enough headroom for three tasks during rollout.
+Inject the connection URL through the ECS execution role from the dedicated
+platform/agentgateway-db secret. Never put credentials in Terraform variables.
+The native database resource APIs support changes across replicas. Both approved
+Google accounts have the same resource permissions. Cognito and rate limits
+remain file-managed. By default the two model aliases also stay file-managed.
+
+To transfer model ownership, first start an isolated gateway on the dedicated
+database with the same hybrid config and omit only `llm.models`. Use its local
+`PUT /api/config/resources/llm.model` collection endpoint with the rendered
+baseline models wrapped as `{"resources":[{"value": ...}]}`. On a second
+isolated task verify both aliases have database ownership and match the Mumbai
+targets. Only then set `console_database.models_seeded = true` for the service.
+Do not repeat the seed on redeploy or overwrite existing edits. Keep the
+adapter aliases bedrock-chat and vertex-chat for existing callers.
+Database request logging stays disabled. The platform page reports per-task counts.
