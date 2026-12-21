@@ -69,7 +69,7 @@ resource "aws_vpc_security_group_egress_rule" "to_tasks" {
 resource "aws_lb" "solo" {
   name                       = "agentgateway-mumbai"
   subnets                    = var.public_subnets
-  security_groups            = concat([aws_security_group.edge.id], aws_security_group.publisher[*].id)
+  security_groups            = concat([aws_security_group.edge.id], aws_security_group.publisher[*].id, aws_security_group.https[*].id)
   drop_invalid_header_fields = true
   enable_deletion_protection = true
   idle_timeout               = 120
@@ -203,4 +203,22 @@ resource "aws_vpc_security_group_egress_rule" "cognito" {
   from_port         = 443
   to_port           = 443
   cidr_ipv4         = "0.0.0.0/0"
+}
+
+variable "public_https" {
+  type        = bool
+  default     = false
+  description = "Enable only after successful authenticated origin checks."
+}
+
+resource "aws_security_group" "https" {
+  count  = var.public_https ? 1 : 0
+  name   = "platform-agents-authenticated-https"
+  vpc_id = local.vpc_id
+  ingress {
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
 }
