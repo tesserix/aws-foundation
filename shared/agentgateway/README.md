@@ -134,7 +134,41 @@ isolated task verify both aliases have database ownership and match the Mumbai
 targets. Only then set `console_database.models_seeded = true` for the service.
 Do not repeat the seed on redeploy or overwrite existing edits. Keep the
 adapter aliases bedrock-chat and vertex-chat for existing callers.
-Database request logging stays disabled. The platform page reports per-task counts.
+### Native policies and metadata
+
+On first deployment, start a private hybrid instance with the production
+configuration and no public listener. Solo migrates the native request log
+tables when database logging is enabled. Run `node runtime/policies.mjs`
+beside that instance to review missing policies. Use `--apply` once to create
+only absent guardrails and CORS resources. Both admins can edit these in
+the native UI. Subsequent deployments retain the database versions. Refresh
+Guardrails and Policies after saving and verify the effective configuration.
+
+Run `solo/retention.sql` as the dedicated database owner before routing chat
+to the new revision. This bounds metadata to 25,000 entries across tasks.
+Each insert batch removes entries older than seven days, so idle periods
+defer expiry until the next write. The counter assumes Solo only inserts
+records. Rerun the script to reconcile after manual maintenance. Run
+`solo/tests/retention.sql` only on a disposable, empty migrated database.
+The shared pool remains at two connections per task. Analytics and Logs
+start with new traffic. The platform page still reports per-task counts.
+Keep database payload logging disabled. Never map credentials or content
+into log attributes. Native pattern guards reject matching requests and
+mask matching responses. Test with synthetic fixtures before editing.
+These patterns cannot detect all sensitive information.
+
+### Connecting apps
+
+Prefer calling the gateway from the product backend with its scoped Cognito
+client. Never ship machine secrets to a browser. CORS grants no identity or
+model permissions. For browser integrations with an authorized short-lived
+token, add the exact HTTPS origin under LLM Policies, CORS. The adapter reads
+effective policy for OPTIONS and POST on /v1/chat/completions only. It accepts
+Authorization and Content-Type, exposes X-Request-Id and Retry-After when
+configured and never permits cookies or wildcard origins. An origin without
+an authorized token can complete preflight only. Native mobile and backend
+clients without Origin still require an approved bearer. Keep the restricted
+models and real family data out of application routing.
 
 ## Registry browser access
 

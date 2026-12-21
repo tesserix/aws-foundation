@@ -120,7 +120,7 @@ resource "aws_lb_listener_rule" "chat" {
     path_pattern { values = ["/v1/chat/completions"] }
   }
   condition {
-    http_request_method { values = ["POST"] }
+    http_request_method { values = ["POST", "OPTIONS"] }
   }
 }
 output "probe_origin" { value = aws_lb.solo.dns_name }

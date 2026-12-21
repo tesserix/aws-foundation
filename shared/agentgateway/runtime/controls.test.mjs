@@ -78,3 +78,55 @@ test('verified identities, constrained evaluation and metadata-only audit', asyn
     /private|synthetic|answer|untrusted|unknown|example@/i,
   );
 });
+
+test('only exact app origins can preflight chat, and POST still requires a bearer', async (t) => {
+  const origin = 'https://roamie.tesserix.app';
+  let allowed = [origin];
+  const server = createServer(
+    handler(false, async (url) => {
+      assert.equal(url, 'http://127.0.0.1:15000/api/config/effective');
+      return Response.json({
+        llm: {
+          policies: {
+            cors: {
+              allowOrigins: allowed,
+              allowMethods: ['POST'],
+              allowHeaders: ['Authorization', 'Content-Type'],
+            },
+          },
+        },
+      });
+    }),
+  );
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const path = '/v1/chat/completions';
+  const pre = (o, method = 'POST', headers = 'authorization, content-type') =>
+    fetch(base + path, {
+      method: 'OPTIONS',
+      headers: {
+        origin: o,
+        'access-control-request-method': method,
+        'access-control-request-headers': headers,
+      },
+    });
+  const ok = await pre(origin);
+  assert.equal(ok.status, 204);
+  assert.equal(ok.headers.get('access-control-allow-origin'), origin);
+  assert.equal(ok.headers.get('access-control-allow-credentials'), null);
+  assert.equal((await pre(origin + '.example')).status, 403);
+  assert.equal((await pre(origin, 'PUT')).status, 403);
+  assert.equal((await pre(origin, 'POST', 'X-Other')).status, 403);
+  assert.equal(
+    (await fetch(base + '/console/chat', { method: 'OPTIONS', headers: { origin } })).headers.get(
+      'access-control-allow-origin',
+    ),
+    null,
+  );
+  const blocked = await fetch(base + path, { method: 'POST', headers: { origin } });
+  assert.equal(blocked.status, 401);
+  assert.equal(blocked.headers.get('access-control-allow-origin'), origin);
+  allowed = ['*'];
+  assert.equal((await pre(origin)).status, 403);
+});

@@ -16,6 +16,20 @@ const config = JSON.parse(
 );
 test('stable gateway supports both backends and enforces the production policy', async (t) => {
   assert.match(image, /^cr\.agentgateway\.dev\/agentgateway:v[0-9.]+@sha256:[a-f0-9]{64}$/);
+  config.config = {
+    storage: { mode: 'hybrid' },
+    database: { url: '/data/requests.db', maxConnections: 2 },
+    logging: { database: { enabled: true } },
+    standardAttributes: { user: "request.headers['x-platform-actor']" },
+  };
+  config.frontendPolicies = {
+    accessLog: {
+      database: {
+        llm: 'metadata',
+        add: { 'platform.request_id': "request.headers['x-request-id']" },
+      },
+    },
+  };
   const { policies, models } = config.llm;
   assert.equal(models[0].provider, 'bedrock');
   assert.equal(models[0].params.awsRegion, 'ap-south-1');
@@ -61,6 +75,8 @@ test('stable gateway supports both backends and enforces the production policy',
     '--rm',
     '-d',
     '--read-only',
+    '--tmpfs',
+    '/data:mode=1777',
     '--user',
     '10001:10001',
     '-p',
@@ -102,7 +118,7 @@ test('stable gateway supports both backends and enforces the production policy',
       }
       res.writeHead(200,{'content-type':'application/json'});
       res.end(JSON.stringify({id:'test',model:body.model,object:'chat.completion',created:1,
-        choices:[{index:0,message:{role:'assistant',content:'bedrock reply'},finish_reason:'stop'}],
+        choices:[{index:0,message:{role:'assistant',content:body.messages.at(-1).content==='mask fixture'?'test 4111111111111111':'bedrock reply'},finish_reason:'stop'}],
         usage:{prompt_tokens:2,completion_tokens:2,total_tokens:4}}));
     }).listen(8082,'127.0.0.1');
     createServer(handler(true, async (url, options) => {
@@ -133,6 +149,22 @@ test('stable gateway supports both backends and enforces the production policy',
   );
   t.after(() => docker('stop', '-t', '1', adapter));
   await delay(1500);
+  const seed = () =>
+    docker(
+      'run',
+      '--rm',
+      '--network',
+      'container:' + id,
+      '-v',
+      new URL('../../runtime/', import.meta.url).pathname + ':/ops:ro',
+      '--entrypoint',
+      'node',
+      'roamie-solo-adapter:check',
+      '/ops/policies.mjs',
+      '--apply',
+    );
+  assert.match(seed(), /created 2/);
+  assert.match(seed(), /created 0/);
   const url = 'http://' + docker('port', id, '4000') + '/v1/chat/completions';
   const status = async (bearer) =>
     (
@@ -193,6 +225,15 @@ test('stable gateway supports both backends and enforces the production policy',
       }),
     });
   assert.equal((await playground(token('browser', { token_use: 'id' }))).status, 403);
+  const fromApp = await fetch(origin + '/v1/chat/completions', {
+    method: 'OPTIONS',
+    headers: {
+      origin: 'https://roamie.tesserix.app',
+      'access-control-request-method': 'POST',
+      'access-control-request-headers': 'authorization,content-type',
+    },
+  });
+  assert.equal(fromApp.status, 204);
   const reply = await playground(browser);
   assert.equal(reply.status, 200);
   assert.equal((await reply.json()).choices[0].message.content, 'bedrock reply');
@@ -225,5 +266,42 @@ test('stable gateway supports both backends and enforces the production policy',
   assert.equal((await bedrock.json()).choices[0].message.content, 'bedrock reply');
   assert.equal(await status(approved), 404);
   assert.equal(await status(approved), 429);
+  const guard = async (content) =>
+    fetch(url, {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + token('second-client'),
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: 'bedrock-chat',
+        messages: [{ role: 'user', content }],
+        max_tokens: 64,
+      }),
+    });
+  assert.equal((await guard('test 4111111111111111')).status, 400);
+  const masked = await guard('mask fixture');
+  assert.equal(masked.status, 200);
+  assert.doesNotMatch((await masked.json()).choices[0].message.content, /4111111111111111/);
   assert.equal(await status(token('second-client')), 404);
+  await delay(1700);
+  const query = async (path) => {
+    const r = await fetch(origin + '/console/api/logs/' + path, {
+      method: 'POST',
+      headers: {
+        origin: 'https://agentgateway.tesserix.app',
+        'x-amzn-oidc-accesstoken': browser,
+        'x-amzn-oidc-identity': 'browser',
+        'content-type': 'application/json',
+      },
+      body: '{}',
+    });
+    assert.equal(r.status, 200);
+    return r.json();
+  };
+  const { logs } = await query('search');
+  assert.ok(logs.length > 0);
+  assert.ok(logs.every((l) => !l.hasPayload));
+  assert.doesNotMatch(JSON.stringify(logs), /4111111111111111|mask fixture|bedrock reply/);
+  assert.ok((await query('analytics/summary')).groups.some((g) => g.requests > 0));
 });
