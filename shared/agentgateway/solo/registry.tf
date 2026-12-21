@@ -34,14 +34,14 @@ locals {
     SEED_EXAMPLES       = "false"
     PUBLIC_BASE_URL     = "https://aregistry.tesserix.app"
   }
-  registry_count = var.registry == null ? 0 : 1
+  registry_count   = var.registry == null ? 0 : 1
+  publisher_events = ["push", "workflow_dispatch"]
   publisher_claims = {
     aud                 = ["agentregistry-publisher.tesserix.app"]
     repository          = ["tesserix/ai-agents"]
     repository_id       = ["1338370233"]
     repository_owner_id = ["263674381"]
     ref                 = ["refs/heads/main"]
-    event_name          = ["push", "workflow_dispatch"]
     workflow_ref        = ["tesserix/ai-agents/.github/workflows/publish.yml@refs/heads/main"]
   }
 }
@@ -60,9 +60,9 @@ resource "aws_lb_target_group" "registry" {
   health_check { path = "/healthz" }
 }
 resource "aws_lb_listener_rule" "publish" {
-  count        = local.registry_count
+  count        = local.registry_count * length(local.publisher_events)
   listener_arn = aws_lb_listener.publisher[0].arn
-  priority     = 20
+  priority     = 20 + count.index
   action {
     type  = "jwt-validation"
     order = 1
@@ -70,7 +70,7 @@ resource "aws_lb_listener_rule" "publish" {
       issuer        = "https://token.actions.githubusercontent.com"
       jwks_endpoint = "https://token.actions.githubusercontent.com/.well-known/jwks"
       dynamic "additional_claim" {
-        for_each = local.publisher_claims
+        for_each = merge(local.publisher_claims, { event_name = [local.publisher_events[count.index]] })
         content {
           name   = additional_claim.key
           format = "single-string"

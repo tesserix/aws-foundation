@@ -120,6 +120,13 @@ run "registry_isolated_publisher" {
       aws_lb_listener.publisher[0].port == 8443 &&
       aws_lb_listener.publisher[0].default_action[0].type == "fixed-response" &&
       !aws_ecs_service.registry[0].network_configuration[0].assign_public_ip &&
+      length(aws_lb_listener_rule.publish) == 2 &&
+      alltrue([for i, rule in aws_lb_listener_rule.publish :
+        length(rule.action[0].jwt_validation[0].additional_claim) == 7 &&
+        alltrue([for claim in rule.action[0].jwt_validation[0].additional_claim :
+          length(claim.values) == 1 && (claim.name != "event_name" || contains(claim.values, ["push", "workflow_dispatch"][i]))
+        ])
+      ]) &&
       aws_lb_listener_rule.publish[0].action[0].type == "jwt-validation" &&
       length(aws_lb_listener_rule.publish[0].action[0].jwt_validation[0].additional_claim) == 7 &&
       aws_lb_listener_rule.publish[0].action[1].type == "forward" &&
