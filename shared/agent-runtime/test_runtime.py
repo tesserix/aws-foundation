@@ -58,3 +58,11 @@ class TerraformOwnership(unittest.TestCase):
             source = (Path(__file__).resolve().parents[1] / "agentgateway" / "solo" / filename).read_text()
             service = source.split('resource "aws_ecs_service"', 1)[1].split("\n}", 1)[0]
             self.assertIn("ignore_changes = [desired_count]", service)
+
+
+class TestProductionSchedule(unittest.TestCase):
+    def test_nightly_shutdown_is_disabled(self):
+        from pathlib import Path
+        template = Path(__file__).with_name("stack.yaml").read_text()
+        schedule = template.split("  Nightly:\n")[1].split("\n  GitHub:")[0]
+        self.assertIn("      State: DISABLED\n", schedule)

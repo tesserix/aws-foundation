@@ -61,6 +61,7 @@ Resources:
     Type: AWS::Scheduler::Schedule
     Properties:
       Name: platform-agents-nightly
+      State: DISABLED
       ScheduleExpression: 'cron(0,30 23 * * ? *)'
       ScheduleExpressionTimezone: Australia/Melbourne
       FlexibleTimeWindow: {Mode: 'OFF'}
