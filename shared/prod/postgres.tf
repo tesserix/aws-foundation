@@ -1,13 +1,8 @@
-# Production Postgres for mark8ly, owned here from day one so the product's SST stack only
-# references it (no state handoff like development needed). Same settings and SSM contract as
-# ../development/parallel, so mark8ly reads one set of field names on every stage.
-#
-# shortcut: one instance on /platform/postgres. When kora and roamie reach prod they get a second
-# instance with its own prefix (mark8ly keeps its own instance; decided 2026-12-08).
-
+# Mark8ly and Roamie share only the physical production instance.
+# Each product owns a separate database, database roles and client group.
 locals {
   prefix   = "/platform/postgres"
-  products = toset(["mark8ly"])
+  products = toset(["mark8ly", "roamie"])
 }
 
 data "aws_ssm_parameter" "vpc_id" {
@@ -29,11 +24,14 @@ resource "aws_security_group" "client" {
   name        = "prod-postgres-client-${each.key}"
   description = "${each.key} production clients of the shared Postgres"
   vpc_id      = data.aws_ssm_parameter.vpc_id.value
-  egress {
-    protocol    = "-1"
-    from_port   = 0
-    to_port     = 0
-    cidr_blocks = ["0.0.0.0/0"]
+  dynamic "egress" {
+    for_each = each.key == "mark8ly" ? [1] : []
+    content {
+      protocol    = "-1"
+      from_port   = 0
+      to_port     = 0
+      cidr_blocks = ["0.0.0.0/0"]
+    }
   }
   tags = { product = each.key }
   lifecycle { prevent_destroy = true }
@@ -115,7 +113,7 @@ locals {
     resource-id       = aws_db_instance.prod.resource_id
     security-group-id = aws_security_group.database.id
     admin-secret-arn  = aws_db_instance.prod.master_user_secret[0].secret_arn
-    connection-budget = jsonencode({ mark8ly = 20 }) # dev's tested budget; raise after measuring prod
+    connection-budget = jsonencode({ mark8ly = 20, roamie = 6 }) # dev's tested budget; raise after measuring prod
   }
 }
 

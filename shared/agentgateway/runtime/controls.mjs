@@ -90,6 +90,14 @@ export function guard(body, actor, browser) {
     )
       return 400;
   }
+  if (
+    actor === 'roamie-api-production' &&
+    (model !== 'vertex-chat' ||
+      body.stream ||
+      body.max_tokens > 2048 ||
+      body.response_format?.type !== 'json_schema')
+  )
+    return 403;
   if (!['coparenting-eval', 'compliance-review'].includes(model)) return;
   if (!browser && actor !== 'probe') return 403;
   if (

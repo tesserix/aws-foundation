@@ -11,8 +11,14 @@ like `../../accounts`.
 | Edge WAF for CloudFront | us-east-1 (AWS only allows CloudFront ACLs there); no logging | `/platform/waf/cloudfront-web-acl-arn` |
 | WAF for Cognito user pools | ap-south-1 | `/platform/waf/cognito-web-acl-arn` |
 
-Today only mark8ly uses the instance. Kora and roamie get a second instance with its own prefix
-when they reach prod (decided 2026-12-08).
+Roamie shares prod-postgres with Mark8ly. Preserve Mark8ly’s 20 connections.
+Roamie gets six connections across its isolated database roles, a separate
+database client group and two private /26 subnets in the existing VPC.
+Read /platform/network/clients/roamie/private-subnet-ids for compute.
+The database stays in the original subnet group. The Roamie database client
+group only allows TCP 5432 to the database group. Attach a separate product
+group for HTTPS egress. Review the plan for unexpected database changes,
+mapping conflicts and any change to Mark8ly’s group before applying.
 
 ## Apply
 

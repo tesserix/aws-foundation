@@ -39,3 +39,19 @@ Enable public_https only after testing the origin. This flag opens HTTPS
 on port 443 through the regional WAF. Browser GET requests require Cognito.
 Model POSTs require an approved machine token. The GitHub publisher
 has a separate switch for port 8443. Keep the probe addresses for staging.
+
+### Roamie production API
+
+Keep the specialist clients in their existing stack. Render the separate
+`tesserix-roamie-api-client` CloudFormation stack with
+`python3 clients.py --production-api` in Platform (916521377677, ap-south-1).
+Review IAM changes before applying. Run `uv run --no-project --with boto3 python initialize_api.py`
+under the Platform administrator identity to seed an empty credential or
+verify the existing value. Never export that secret into Terraform or GitHub.
+
+Include the stack's ApiClient physical ID as `clients["roamie-api-production"]`
+in the Solo deployment along with existing clients. Keep the adapter pinned by
+digest. The scoped reader accepts only Production's roamie-production-api role.
+Verify structured vertex-chat requests and denial of other models after both
+ECS tasks have completed deployment. During a mixed revision rollout the old
+tasks reject the new identity.
