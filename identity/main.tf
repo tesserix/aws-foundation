@@ -37,10 +37,13 @@ locals {
   access = {
     ops = { management = "Admin", prod = "Admin", platform = "Admin", development = "Admin" }
   }
-  # Everyone in var.people gets the same access.
+  # Everyone in var.people gets this access; var.admin_people also get management and prod Admin.
   people_access = { prod = "ReadOnly", platform = "Admin", development = "Admin" }
+  admin_access  = { management = "Admin", prod = "Admin" }
   assignments = merge([
-    for user, grants in merge(local.access, { for k in keys(var.people) : k => local.people_access }) : {
+    for user, grants in merge(local.access, {
+      for k in keys(var.people) : k => merge(local.people_access, contains(var.admin_people, k) ? local.admin_access : {})
+    }) : {
       for account, set in grants : "${user}/${account}" => { user = user, account = account, set = set }
     }
   ]...)
