@@ -48,7 +48,9 @@ requests in the WAF console (us-east-1 for the edge ACL) for false positives, th
 ### Roamie release identity
 
 The production environment in tesserix/roamie permits only main and requires
-a second reviewer. Its immutable GitHub subject can assume roamie-production-deploy
+one approval. Either designated reviewer may approve their own run. The GitHub
+app sends production workflow notifications to the private #deploys channel.
+The immutable GitHub subject can assume roamie-production-deploy
 for a short session. It may push immutable API images and update the existing
 Lambda code in Mumbai. Initial provisioning, IAM, migrations and the Terraform
 backend remain operator responsibilities. Keep the deployed image digest in
