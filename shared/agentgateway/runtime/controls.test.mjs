@@ -130,3 +130,21 @@ test('only exact app origins can preflight chat, and POST still requires a beare
   allowed = ['*'];
   assert.equal((await pre(origin)).status, 403);
 });
+
+test('production Roamie API can only request bounded structured Vertex chat', async () => {
+  const { guard } = await import('./controls.mjs');
+  const body = {
+    model: 'vertex-chat',
+    messages: [{ role: 'user', content: 'example' }],
+    response_format: { type: 'json_schema' },
+    max_tokens: 2048,
+  };
+  assert.equal(guard(body, 'roamie-api-production', false), undefined);
+  for (const change of [
+    { model: 'bedrock-chat' },
+    { stream: true },
+    { max_tokens: 2049 },
+    { response_format: undefined },
+  ])
+    assert.equal(guard({ ...body, ...change }, 'roamie-api-production', false), 403);
+});

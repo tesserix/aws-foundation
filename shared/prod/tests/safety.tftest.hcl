@@ -5,6 +5,8 @@ mock_provider "aws" {
   mock_data "aws_security_group" {
     defaults = { id = "sg-0123456789abcdef0" }
   }
+  mock_data "aws_route_table" { defaults = { routes = [] } }
+  mock_resource "aws_security_group" { defaults = { egress = [] } }
   mock_resource "aws_db_instance" {
     defaults = { master_user_secret = [{ secret_arn = "arn:aws:secretsmanager:ap-south-1:838547582458:secret:rds!db-test" }] }
   }
@@ -47,5 +49,28 @@ run "waf_block_mode_blocks" {
   assert {
     condition     = alltrue([for r in aws_wafv2_web_acl.cloudfront.rule : length(r.override_action) > 0 ? length(r.override_action[0].none) == 1 : length(r.action[0].block) == 1])
     error_message = "With waf_block = true managed groups use their own actions and rate rules block."
+  }
+}
+
+run "roamie_private_production" {
+  command = apply
+  assert {
+    condition = (
+      toset([for s in aws_subnet.roamie : s.cidr_block]) == toset(["10.10.20.0/26", "10.10.20.64/26"]) &&
+      length(distinct([for s in aws_subnet.roamie : s.availability_zone])) == 2 &&
+      alltrue([for s in aws_subnet.roamie : !s.map_public_ip_on_launch]) &&
+      length(aws_route_table_association.roamie) == 2
+    )
+    error_message = "Roamie requires two dedicated private subnets on existing private routes."
+  }
+  assert {
+    condition = (
+      aws_ssm_parameter.client["roamie"].name == "/platform/postgres/clients/roamie/security-group-id" &&
+      jsondecode(aws_ssm_parameter.postgres["connection-budget"].value) == { mark8ly = 20, roamie = 6 } &&
+      length(aws_security_group.client["roamie"].egress) == 0 &&
+      aws_vpc_security_group_egress_rule.roamie_db.to_port == 5432 &&
+      aws_vpc_security_group_egress_rule.roamie_db.ip_protocol == "tcp"
+    )
+    error_message = "Limit Roamie to the dedicated DB client group, Postgres port and six connections."
   }
 }
