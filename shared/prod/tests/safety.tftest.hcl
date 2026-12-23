@@ -74,3 +74,24 @@ run "roamie_private_production" {
     error_message = "Limit Roamie to the dedicated DB client group, Postgres port and six connections."
   }
 }
+
+run "roamie_github_is_environment_bound" {
+  command = plan
+  assert {
+    condition = jsondecode(aws_iam_role.roamie_deploy.assume_role_policy).Statement[0].Condition.StringEquals == {
+      "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
+      "token.actions.githubusercontent.com:sub" = "repo:tesserix@263674381/roamie@1387237581:environment:production"
+    }
+    error_message = "Require the exact immutable production subject and AWS audience."
+  }
+  assert {
+    condition = alltrue([for s in jsondecode(aws_iam_role_policy.roamie_deploy.policy).Statement :
+      alltrue([for a in s.Action : contains(["ecr:GetAuthorizationToken", "ecr:BatchCheckLayerAvailability", "ecr:InitiateLayerUpload", "ecr:UploadLayerPart", "ecr:CompleteLayerUpload", "ecr:PutImage", "ecr:DescribeImages", "ecr:DescribeRepositories", "lambda:GetFunctionConfiguration", "lambda:UpdateFunctionCode"], a)]) &&
+      (s.Resource == "*" ? (length(s.Action) == 1 && s.Action[0] == "ecr:GetAuthorizationToken") : contains([
+        "arn:aws:ecr:ap-south-1:838547582458:repository/roamie-production-api",
+        "arn:aws:lambda:ap-south-1:838547582458:function:roamie-production-api"
+      ], s.Resource))
+    ])
+    error_message = "Only the Roamie repository and API may be deployed."
+  }
+}

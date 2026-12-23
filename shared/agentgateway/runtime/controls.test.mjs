@@ -148,3 +148,20 @@ test('production Roamie API can only request bounded structured Vertex chat', as
   ])
     assert.equal(guard({ ...body, ...change }, 'roamie-api-production', false), 403);
 });
+
+import { guard } from './controls.mjs';
+test('only Roamie can send a bounded MP3 with guarded transcription context', () => {
+  const content = [{type:'input_audio', input_audio:{format:'mp3',data:'SUQzBAAA'}},{type:'text',text:'languages'}];
+  const body = {model:'vertex-chat',max_tokens:2048,response_format:{type:'json_schema'},messages:[{role:'system',content:'transcribe'},{role:'user',content}]};
+  const check = () => guard(body,'roamie-api-production',false);
+  assert.equal(check(), undefined);
+  assert.ok(guard(body,'other',false));
+  assert.ok(guard(body,'roamie-api-production',true));
+  content[1].text='Bearer abcdefghijklmnopqrstuvwxyz';
+  assert.ok(check());
+  content[1].text='languages';
+  for (const data of ['AAAA','SUQz!','SUQz'+'A'.repeat(400000)]) {
+    content[0].input_audio.data=data;
+    assert.ok(check());
+  }
+});

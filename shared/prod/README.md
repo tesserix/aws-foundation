@@ -44,3 +44,12 @@ requests in the WAF console (us-east-1 for the edge ACL) for false positives, th
   `admin-secret-arn`; apps never read the master secret. Revoke `CONNECT` from `PUBLIC`.
 - Set `webAclId` on every CloudFront distribution and create one `aws.wafv2.WebAclAssociation`
   per Cognito user pool, from the SSM ARNs above.
+
+### Roamie release identity
+
+The production environment in tesserix/roamie permits only main and requires
+a second reviewer. Its immutable GitHub subject can assume roamie-production-deploy
+for a short session. It may push immutable API images and update the existing
+Lambda code in Mumbai. Initial provisioning, IAM, migrations and the Terraform
+backend remain operator responsibilities. Keep the deployed image digest in
+the next production Terraform plan to avoid reverting an application release.
