@@ -214,3 +214,40 @@ test('Mumbai aliases route by name and report uncached USD token rates', async (
   models[0].params.model = 'unknown';
   assert.equal((await overview())[0].usdPerMillion, null);
 });
+
+test('only production Roamie can synthesize bounded speech using the two fixed voices', async (t) => {
+  const calls = [], audit = [];
+  const server = createServer(createHandler(false, async (url, options) => {
+    calls.push({url, options});
+    return Response.json({candidates: []});
+  }, async () => 'fixture-provider', undefined, async bearer =>
+    bearer === 'Bearer product' ? 'roamie-api-production' : 'probe', event => audit.push(event)));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const post = (body, authorization = 'Bearer product') =>
+    fetch('http://127.0.0.1:' + server.address().port + '/v1/speech', {
+      method: 'POST', headers: { authorization, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  const input = {text: 'ଧନ୍ୟବାଦ', voice: 'Sulafat'};
+  assert.equal((await post(input, '')).status, 401);
+  assert.equal((await post(input, 'Bearer other')).status, 403);
+  for (const variant of [{text: ' '}, {text: 'a'.repeat(1001)}, {voice:'other'},
+    {model:'arbitrary'}, {text: 'Bearer synthetic-token-123456789'}]) {
+    assert.equal((await post({...input, ...variant})).status, 400);
+  }
+  assert.equal(calls.length, 0);
+  for (const voice of ['Sulafat', 'Algieba']) {
+    const response = await post({...input, voice});
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {candidates: []});
+    const {url, options} = calls.at(-1);
+    assert.equal(url, 'https://aiplatform.googleapis.com/v1/projects/tesseracthub-480811/locations/global/publishers/google/models/gemini-3.8-flash-tts:generateContent');
+    assert.equal(options.headers.authorization, 'Bearer fixture-provider');
+    assert.equal(options.redirect, 'error');
+    const body = JSON.parse(options.body);
+    assert.deepEqual(body.contents, [{role:'user', parts:[{text:input.text}]}]);
+    assert.equal(body.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, voice);
+  }
+  assert.equal(JSON.stringify(audit).includes(input.text), false);
+});

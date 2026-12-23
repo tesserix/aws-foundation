@@ -1,6 +1,6 @@
 // ECS shares localhost between the policy gateway and this adapter.
 import { allowChatOrigin } from './cors.mjs';
-import { machine, audit, admin, capacity, guard } from './controls.mjs';
+import { machine, audit, admin, capacity, guard, validSpeech } from './controls.mjs';
 import { manage, verifiedBrowser } from './management.mjs';
 import { consoleGet, record } from './console.mjs';
 import { createServer } from 'node:http';
@@ -91,8 +91,10 @@ export function handler(
         if (!(await allowChatOrigin(req, res, send))) return res.writeHead(403).end();
         if (req.method === 'OPTIONS') return res.writeHead(204).end();
       }
+      const speech = !internal && req.method === 'POST' && req.url === '/v1/speech';
+      if (speech) eventLog.operation = 'speech';
       const bearer = browser ? req.headers['x-amzn-oidc-accesstoken'] : req.headers.authorization;
-      if (!browser && (req.method !== 'POST' || req.url !== '/v1/chat/completions'))
+      if (!browser && !speech && (req.method !== 'POST' || req.url !== '/v1/chat/completions'))
         return res.writeHead(404).end();
       if (!internal && !bearer) return res.writeHead(401).end();
       if (!internal) {
@@ -102,6 +104,7 @@ export function handler(
           const actor = await identify(bearer);
           if (!actor) return res.writeHead(401).end();
           eventLog.actor = actor;
+          if (speech && actor !== 'roamie-api-production') return res.writeHead(403).end();
         }
         if (res.destroyed) return;
         const release = enter(eventLog.actor);
@@ -112,7 +115,7 @@ export function handler(
       let size = 0;
       for await (const chunk of req) {
         size += chunk.length;
-        if (size > 1048576) return res.writeHead(413).end();
+        if (size > (speech ? 8192 : 1048576)) return res.writeHead(413).end();
         chunks.push(chunk);
       }
       const event = {
@@ -122,7 +125,32 @@ export function handler(
         body: Buffer.concat(chunks).toString('utf8'),
       };
       let response;
-      if (internal) {
+      if (speech) {
+        if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] ?? ''))
+          return res.writeHead(415).end();
+        let input;
+        try { input = JSON.parse(event.body); } catch { return res.writeHead(400).end(); }
+        if (!validSpeech(input)) return res.writeHead(400).end();
+        eventLog.guard = 'passed';
+        eventLog.model = 'gemini-3.8-flash-tts';
+        const credential = await token();
+        if (!credential) return res.writeHead(502).end();
+        response = await send(
+          `https://aiplatform.googleapis.com/v1/projects/${vertex.project}/locations/global/publishers/google/models/${eventLog.model}:generateContent`,
+          {
+            method: 'POST', redirect: 'error',
+            signal: AbortSignal.any([abort.signal, AbortSignal.timeout(20000)]),
+            headers: { authorization: 'Bearer ' + credential, 'content-type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts: [{ text: input.text }] }],
+              generationConfig: {
+                responseModalities: ['AUDIO'],
+                speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: input.voice } } },
+              },
+            }),
+          },
+        );
+      } else if (internal) {
         response = await proxyVertex(event, vertex, {
           token,
           fetch: send,

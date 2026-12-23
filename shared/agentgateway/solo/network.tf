@@ -117,7 +117,7 @@ resource "aws_lb_listener_rule" "chat" {
     host_header { values = ["agentgateway.tesserix.app"] }
   }
   condition {
-    path_pattern { values = ["/v1/chat/completions"] }
+    path_pattern { values = ["/v1/chat/completions", "/v1/speech"] }
   }
   condition {
     http_request_method { values = ["POST", "OPTIONS"] }
@@ -146,7 +146,7 @@ resource "aws_wafv2_web_acl" "edge" {
         limit                 = 120
         scope_down_statement {
           regex_match_statement {
-            regex_string = "^/(v1/chat/completions|console/chat)$"
+            regex_string = "^/(v1/chat/completions|v1/speech|console/chat)$"
             field_to_match {
               uri_path {}
             }
