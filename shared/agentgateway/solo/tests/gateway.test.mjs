@@ -10,7 +10,7 @@ const image = readFileSync(new URL('../image.txt', import.meta.url), 'utf8').tri
 const config = JSON.parse(
   readFileSync(new URL('../config.json', import.meta.url), 'utf8')
     .replaceAll('BROWSER_APP', 'browser')
-    .replaceAll('CLIENT_ID', "test-client','second-client")
+    .replaceAll('CLIENT_ID', "test-client','second-client','speech-client")
     .replaceAll('BEDROCK_MODEL', 'openai.gpt-oss-20b-1:0')
     .replaceAll('VERTEX_MODEL', 'google/gemini-3.5-flash-lite'),
 );
@@ -106,7 +106,7 @@ test('stable gateway supports both backends and enforces the production policy',
       return verifier;
     };
     process.env.BROWSER_APP='browser';
-    process.env.MACHINE_CLIENTS=JSON.stringify({probe:'test-client'});
+    process.env.MACHINE_CLIENTS=JSON.stringify({probe:'test-client','roamie-api-production':'speech-client'});
     createServer(handler(false)).listen(8080);
     createServer(async (req,res)=>{
       const chunks=[];
@@ -122,6 +122,7 @@ test('stable gateway supports both backends and enforces the production policy',
         usage:{prompt_tokens:2,completion_tokens:2,total_tokens:4}}));
     }).listen(8082,'127.0.0.1');
     createServer(handler(true, async (url, options) => {
+      if (JSON.parse(options.body).messages[0]?.content === 'transcribe' && JSON.parse(options.body).messages[1]?.content[0]?.input_audio?.data !== 'SUQzBAAA') throw new Error('audio missing');
       if (url !== 'https://asia-south1-aiplatform.googleapis.com/v1beta1/projects/tesseracthub-480811/locations/asia-south1/endpoints/openapi/chat/completions'
         || options.headers.authorization !== 'Bearer fixture'
         || JSON.parse(options.body).response_format?.type !== 'json_schema'
@@ -253,6 +254,17 @@ test('stable gateway supports both backends and enforces the production policy',
   });
   assert.equal(vertex.status, 200);
   assert.equal((await vertex.json()).choices[0].message.content, 'synthetic reply');
+  const speech = await fetch('http://' + docker('port', id, '8080') + '/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token('speech-client') },
+    body: JSON.stringify({
+      model: 'vertex-chat',
+      response_format: { type: 'json_schema', json_schema: { name: 'result', schema: { type: 'object', properties: {} } } },
+      messages: [{role:'system',content:'transcribe'},{role:'user',content:[{type:'input_audio',input_audio:{format:'mp3',data:'SUQzBAAA'}},{type:'text',text:'language'}]}],
+      max_tokens: 128,
+    }),
+  });
+  assert.equal(speech.status, 200);
   const bedrock = await fetch('http://' + docker('port', id, '8080') + '/v1/chat/completions', {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: 'Bearer ' + approved },

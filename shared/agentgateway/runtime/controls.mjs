@@ -81,6 +81,20 @@ export function guard(body, actor, browser) {
   )
     return 400;
   for (const m of messages) {
+    if (Array.isArray(m?.content)) {
+      if (browser || actor !== 'roamie-api-production' || messages.length !== 2 ||
+          messages[0]?.role !== 'system' || m.role !== 'user' || Object.keys(m).length !== 2 ||
+          m.content.length !== 2) return 400;
+      const [audio, context] = m.content;
+      const input = audio?.input_audio;
+      if (audio?.type !== 'input_audio' || Object.keys(audio).length !== 2 ||
+          input?.format !== 'mp3' || Object.keys(input).length !== 2 ||
+          typeof input.data !== 'string' || input.data.length > 360000 ||
+          !input.data.startsWith('SUQz') || Buffer.from(input.data, 'base64').toString('base64') !== input.data ||
+          context?.type !== 'text' || Object.keys(context).length !== 2 ||
+          typeof context.text !== 'string' || !context.text.trim() || secrets.test(context.text)) return 400;
+      continue;
+    }
     if (
       !['user', 'assistant', 'system'].includes(m?.role) ||
       Object.keys(m).length !== 2 ||
