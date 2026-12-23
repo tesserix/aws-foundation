@@ -2,7 +2,7 @@
 # Each product owns a separate database, database roles and client group.
 locals {
   prefix   = "/platform/postgres"
-  products = toset(["mark8ly", "roamie"])
+  products = toset(["mark8ly", "roamie", "fe3dr"])
 }
 
 data "aws_ssm_parameter" "vpc_id" {
