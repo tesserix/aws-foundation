@@ -158,6 +158,11 @@ into log attributes. Native pattern guards reject matching requests and
 mask matching responses. Test with synthetic fixtures before editing.
 These patterns cannot detect all sensitive information.
 
+The Tesserix console copies usage metadata every 15 minutes and keeps it for
+35 days. Run `solo/console-reader.sql` once with `psql` as the RDS admin to
+grant its database role read access to those columns. `attributes_json` can
+hold any mapped attribute, which is another reason never to map content.
+
 ### Connecting apps
 
 Prefer calling the gateway from the product backend with its scoped Cognito
