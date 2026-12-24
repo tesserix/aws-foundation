@@ -79,6 +79,21 @@ export function validSpeech(body) {
     ['Sulafat', 'Algieba'].includes(body.voice) && Object.keys(body).length === 2;
 }
 
+const onboardingPrompt = "Fe3dr kitchen editor. Write plain English for one onboarding task. No links, contacts, prices, dietary or safety claims, credentials, legal advice or invented facts. No markdown. Return description and tags only.\nKitchen: Write a warm first-person customer-facing introduction of 80 to 250 characters based only on the kitchen type and cuisines. Mixed means meals and baking. Do not name specific dishes in the introduction. Separately propose three short plausible dish names as optional specialty tags for the chef to confirm.\nCustomer: Briefly explain a food pairing and suggest up to three complementary unselected cuisine tags from North Indian, South Indian, Chinese, Continental, Italian, Street Food, Desserts. Never infer allergies or diet.\nVehicle: Give a concise checklist to copy make, model, year, colour and registration accurately from the vehicle registration and licence number from the licence. Do not invent values. No tags.\nStaff: Explain how to label the indicated job and suggest two concise job title tags. Titles are labels only. Never grant or recommend access or permissions.";
+const cuisines = new Set(('Indian|North Indian|South Indian|Chinese|Continental|Bakery|Snacks|Beverages|Other|Thai|Italian|Middle Eastern|Pacific|Bengali|Gujarati|Rajasthani|Punjabi|Mughlai|Kerala|Hyderabadi|Street Food|Maharashtrian|Bihari|Chettinad|Awadhi|Konkani|Andhra|Healthy|Desserts').split('|'));
+
+function onboarding(messages, format) {
+  const [system, user] = messages;
+  const fields = format?.json_schema?.schema?.properties;
+  if (messages.length !== 2 || system?.role !== 'system' ||
+      typeof system.content !== 'string' || system.content !== onboardingPrompt ||
+      user?.role !== 'user' || typeof user.content !== 'string' || user.content.length > 400 ||
+      fields?.description?.type !== 'string' || fields?.tags?.type !== 'array') return false;
+  if (/^(Vehicle: (bike|scooter|car|van)|Staff: (support|fleet_manager|delivery_ops|admin))\.$/.test(user.content)) return true;
+  const match = /^(?:Kitchen: (?:bakery|kitchen|mixed)\. Cuisines|Customer): (.+)\.$/.exec(user.content);
+  return !!match && match[1].split(', ').every(item => cuisines.has(item));
+}
+
 export function guard(body, actor, browser) {
   const { model, messages, temperature } = body;
   if (
@@ -88,11 +103,12 @@ export function guard(body, actor, browser) {
     return 400;
   const menu = actor === 'fe3dr-menu-production';
   if (menu && (browser || model !== 'vertex-chat' || body.stream || body.max_tokens > 384 ||
-      body.response_format?.type !== 'json_schema' || messages.length !== 3 ||
+      body.response_format?.type !== 'json_schema' || !Number.isInteger(body.max_tokens) ||
+      messages[0]?.content?.length > 3000 || (!onboarding(messages, body.response_format) && (messages.length !== 3 ||
       messages[0]?.role !== 'system' || typeof messages[0].content !== 'string' ||
       messages[0].content.length > 3000 || messages[1]?.role !== 'user' ||
       !Array.isArray(messages[1].content) || messages[2]?.role !== 'user' ||
-      messages[2].content !== 'Review this menu photo.')) return 403;
+      messages[2].content !== 'Review this menu photo.')))) return 403;
   for (const m of messages) {
     if (Array.isArray(m?.content)) {
       if (menu) {
