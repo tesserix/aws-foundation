@@ -111,7 +111,7 @@ resource "aws_ecs_service" "solo" {
     ignore_changes = [desired_count]
   }
 
-  deployment_maximum_percent         = 150
+  deployment_maximum_percent         = 200
   deployment_minimum_healthy_percent = 100
   wait_for_steady_state              = true
   health_check_grace_period_seconds  = 60

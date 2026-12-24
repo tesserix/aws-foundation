@@ -287,3 +287,15 @@ run "bounded_audit_alerts" {
     error_message = "Authentication, throttling and server failures need alarms that tolerate scheduled shutdown."
   }
 }
+
+run "bounded_gateway_scaling" {
+  command = plan
+  assert {
+    condition     = aws_appautoscaling_target.gateway.min_capacity == 1 && aws_appautoscaling_target.gateway.max_capacity == 6 && aws_ecs_service.solo.deployment_maximum_percent >= 200 && aws_ecs_service.solo.deployment_minimum_healthy_percent == 100
+    error_message = "Allow a replacement even at the idle floor, and cap steady cost."
+  }
+  assert {
+    condition     = length(aws_appautoscaling_policy.gateway) == 3 && alltrue([for p in aws_appautoscaling_policy.gateway : p.target_tracking_scaling_policy_configuration[0].scale_in_cooldown >= 300 && p.target_tracking_scaling_policy_configuration[0].scale_out_cooldown <= 60])
+    error_message = "Respond quickly to demand and avoid downscaling during brief pauses."
+  }
+}
