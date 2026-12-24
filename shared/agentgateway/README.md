@@ -20,6 +20,7 @@ old Sydney DNS stack. The dispatch workflow allows only `solo/` and `gcp/`.
 | GET / | Cognito Google sign-in opens the native Agentgateway UI. |
 | /console/* | Native assets, authenticated management operations and interactive tests. |
 | POST /v1/chat/completions | Authenticated JSON chat with a model alias, messages and an integer max_tokens of 1–4096. Optional temperature and stream. Only the `vertex-chat` alias also accepts response_format for an object JSON schema. |
+| POST /v1/speech | Only roamie-api-production. Up to 1,000 characters and Sulafat or Algieba. Uses federated Vertex global Gemini 3.8 Flash TTS. No caller-selected model, URL or headers. |
 | Other paths | Denied. Admin and metrics ports stay private. |
 
 Use a different approved machine identity per product and environment.

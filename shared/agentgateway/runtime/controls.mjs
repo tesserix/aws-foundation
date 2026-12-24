@@ -73,6 +73,12 @@ export function admin(req) {
 const secrets =
   /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\bBearer\s+[\w.-]{16,}|\b(?:ghp_|github_pat_|sk-)[\w-]{20,}/i;
 const personal = /\S+@\S+\.\S+|(?:\d[ .()-]*){9}/;
+export function validSpeech(body) {
+  return typeof body?.text === 'string' && body.text.trim().length > 0 &&
+    [...body.text].length <= 1000 && !secrets.test(body.text) &&
+    ['Sulafat', 'Algieba'].includes(body.voice) && Object.keys(body).length === 2;
+}
+
 export function guard(body, actor, browser) {
   const { model, messages, temperature } = body;
   if (
