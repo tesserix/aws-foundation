@@ -287,3 +287,30 @@ run "bounded_audit_alerts" {
     error_message = "Authentication, throttling and server failures need alarms that tolerate scheduled shutdown."
   }
 }
+
+run "bounded_gateway_scaling" {
+  command = plan
+  assert {
+    condition     = aws_appautoscaling_target.gateway.min_capacity == 1 && aws_appautoscaling_target.gateway.max_capacity == 6 && aws_ecs_service.solo.deployment_maximum_percent >= 200 && aws_ecs_service.solo.deployment_minimum_healthy_percent == 100
+    error_message = "Allow a replacement even at the idle floor, and cap steady cost."
+  }
+  assert {
+    condition     = length(aws_appautoscaling_policy.gateway) == 3 && alltrue([for p in aws_appautoscaling_policy.gateway : p.target_tracking_scaling_policy_configuration[0].scale_in_cooldown >= 300 && p.target_tracking_scaling_policy_configuration[0].scale_out_cooldown <= 60])
+    error_message = "Respond quickly to demand and avoid downscaling during brief pauses."
+  }
+}
+
+run "gateway_only_live_audio" {
+  command = plan
+  assert {
+    condition     = anytrue([for c in aws_lb_listener_rule.live.condition : try(one(c.path_pattern).values == toset(["/v1/roamie/live"]), false)]) && anytrue([for c in aws_lb_listener_rule.live.condition : try(one(c.http_request_method).values == toset(["GET"]), false)]) && jsondecode(aws_iam_role_policy.transcription.policy).Statement[0].Condition.StringEquals["aws:RequestedRegion"] == "ap-south-1"
+    error_message = "Restrict live WebSockets to the Roamie path and Mumbai recognition."
+  }
+}
+run "live_capacity" {
+  command = plan
+  assert {
+    condition     = aws_appautoscaling_policy.live.target_tracking_scaling_policy_configuration[0].target_value == 10 && aws_cloudwatch_dashboard.roamie.dashboard_name == "Roamie-Mumbai"
+    error_message = "Scale before WebSocket slots fill and expose model usage."
+  }
+}

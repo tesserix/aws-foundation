@@ -1,3 +1,6 @@
+import routes from './models.json' with { type: 'json' };
+import { attachLive } from './live.mjs';
+import { synthesize } from './speech.mjs';
 // ECS shares localhost between the policy gateway and this adapter.
 import { allowChatOrigin } from './cors.mjs';
 import { machine, audit, admin, capacity, guard, validSpeech } from './controls.mjs';
@@ -104,6 +107,12 @@ export function handler(
           const actor = await identify(bearer);
           if (!actor) return res.writeHead(401).end();
           eventLog.actor = actor;
+          if (actor === 'roamie-api-production') {
+            const trace = req.headers['x-roamie-trace'];
+            eventLog.traceId = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(trace ?? '')
+              ? trace
+              : eventLog.requestId;
+          }
           if (speech && actor !== 'roamie-api-production') return res.writeHead(403).end();
         }
         if (res.destroyed) return;
@@ -129,27 +138,26 @@ export function handler(
         if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] ?? ''))
           return res.writeHead(415).end();
         let input;
-        try { input = JSON.parse(event.body); } catch { return res.writeHead(400).end(); }
+        try {
+          input = JSON.parse(event.body);
+        } catch {
+          return res.writeHead(400).end();
+        }
         if (!validSpeech(input)) return res.writeHead(400).end();
         eventLog.guard = 'passed';
         eventLog.model = 'gemini-3.8-flash-tts';
         const credential = await token();
         if (!credential) return res.writeHead(502).end();
-        response = await send(
-          `https://aiplatform.googleapis.com/v1/projects/${vertex.project}/locations/global/publishers/google/models/${eventLog.model}:generateContent`,
-          {
-            method: 'POST', redirect: 'error',
-            signal: AbortSignal.any([abort.signal, AbortSignal.timeout(20000)]),
-            headers: { authorization: 'Bearer ' + credential, 'content-type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ role: 'user', parts: [{ text: input.text }] }],
-              generationConfig: {
-                responseModalities: ['AUDIO'],
-                speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: input.voice } } },
-              },
-            }),
-          },
+        response = await synthesize(
+          input,
+          vertex.project,
+          credential,
+          send,
+          abort.signal,
+          eventLog,
+          write,
         );
+        record(eventLog.model, response.status);
       } else if (internal) {
         response = await proxyVertex(event, vertex, {
           token,
@@ -167,7 +175,7 @@ export function handler(
         eventLog.guard = 'passed';
         if (browser && (body.max_tokens > 1024 || body.stream || body.response_format))
           return res.writeHead(400).end();
-        res.once('finish', () => record(body.model, res.statusCode));
+        res.once('finish', () => record(eventLog.model, res.statusCode));
         const format = body.response_format;
         if (
           format !== undefined &&
@@ -192,20 +200,54 @@ export function handler(
         ) {
           return res.writeHead(400).end();
         }
-        response = await send(upstream, {
-          method: 'POST',
-          redirect: 'error',
-          signal: abort.signal,
-          headers: {
-            'content-type': 'application/json',
-            'x-platform-actor': eventLog.actor,
-            'x-request-id': eventLog.requestId,
-            ...(browser
-              ? { authorization: 'Bearer ' + bearer, 'x-platform-console': '1' }
-              : { authorization: bearer }),
-          },
-          body: JSON.stringify(body),
-        });
+        const dispatch = (model) =>
+          send(upstream, {
+            method: 'POST',
+            redirect: 'error',
+            signal: abort.signal,
+            headers: {
+              'content-type': 'application/json',
+              'x-platform-actor': eventLog.actor,
+              'x-request-id': eventLog.requestId,
+              ...(browser
+                ? { authorization: 'Bearer ' + bearer, 'x-platform-console': '1' }
+                : { authorization: bearer }),
+            },
+            body: JSON.stringify({ ...body, model }),
+          });
+        response = await dispatch(body.model);
+        if (eventLog.actor === 'roamie-api-production') {
+          eventLog.attempt = 1;
+          if ([500, 502, 503, 504].includes(response.status) && !abort.signal.aborted) {
+            write({ ...eventLog, event: 'gateway_attempt', status: response.status });
+            await response.body?.cancel();
+            eventLog.model = 'vertex-flash';
+            eventLog.attempt = 2;
+            response = await dispatch(eventLog.model);
+          }
+          if (response.ok) {
+            const chunks = [];
+            let size = 0;
+            for await (const chunk of response.body) {
+              size += chunk.length;
+              if (size > 3 * 1024 * 1024) throw Error('oversize response');
+              chunks.push(chunk);
+            }
+            const bytes = Buffer.concat(chunks);
+            const { usage, model } = JSON.parse(bytes);
+            const rate =
+              Object.values(routes).find((r) => r.model === model) ??
+              (!model || model === eventLog.model ? routes[eventLog.model] : null);
+            if (rate) eventLog.upstreamModel = rate.model;
+            const input = usage?.prompt_tokens,
+              output = usage?.completion_tokens;
+            if ([input, output].every((n) => Number.isSafeInteger(n) && n >= 0)) {
+              Object.assign(eventLog, { inputTokens: input, outputTokens: output });
+              if (rate) eventLog.estimatedUsd = (input * rate.input + output * rate.output) / 1e6;
+            }
+            return res.writeHead(200, { 'content-type': 'application/json' }).end(bytes);
+          }
+        }
       }
       if (!response.ok) {
         await response.body?.cancel();
@@ -229,5 +271,7 @@ export function handler(
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   createServer({ requestTimeout: 15000 }, handler(true)).listen(8081, '127.0.0.1');
-  createServer({ requestTimeout: 15000 }, handler(false)).listen(8080, '0.0.0.0');
+  const edge = createServer({ requestTimeout: 15000 }, handler(false));
+  attachLive(edge);
+  edge.listen(8080, '0.0.0.0');
 }
