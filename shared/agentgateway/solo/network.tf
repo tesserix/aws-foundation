@@ -146,7 +146,7 @@ resource "aws_wafv2_web_acl" "edge" {
         limit                 = 120
         scope_down_statement {
           regex_match_statement {
-            regex_string = "^/(v1/chat/completions|v1/speech|console/chat)$"
+            regex_string = "^/(v1/chat/completions|v1/speech|v1/roamie/live|console/chat)$"
             field_to_match {
               uri_path {}
             }

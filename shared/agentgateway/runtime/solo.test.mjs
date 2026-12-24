@@ -216,38 +216,107 @@ test('Mumbai aliases route by name and report uncached USD token rates', async (
 });
 
 test('only production Roamie can synthesize bounded speech using the two fixed voices', async (t) => {
-  const calls = [], audit = [];
-  const server = createServer(createHandler(false, async (url, options) => {
-    calls.push({url, options});
-    return Response.json({candidates: []});
-  }, async () => 'fixture-provider', undefined, async bearer =>
-    bearer === 'Bearer product' ? 'roamie-api-production' : 'probe', event => audit.push(event)));
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const calls = [],
+    audit = [];
+  const server = createServer(
+    createHandler(
+      false,
+      async (url, options) => {
+        calls.push({ url, options });
+        return Response.json({ candidates: [] });
+      },
+      async () => 'fixture-provider',
+      undefined,
+      async (bearer) => (bearer === 'Bearer product' ? 'roamie-api-production' : 'probe'),
+      (event) => audit.push(event),
+    ),
+  );
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => server.close());
   const post = (body, authorization = 'Bearer product') =>
     fetch('http://127.0.0.1:' + server.address().port + '/v1/speech', {
-      method: 'POST', headers: { authorization, 'content-type': 'application/json' },
+      method: 'POST',
+      headers: { authorization, 'content-type': 'application/json' },
       body: JSON.stringify(body),
     });
-  const input = {text: 'ଧନ୍ୟବାଦ', voice: 'Sulafat'};
+  const input = { text: 'ଧନ୍ୟବାଦ', voice: 'Sulafat' };
   assert.equal((await post(input, '')).status, 401);
   assert.equal((await post(input, 'Bearer other')).status, 403);
-  for (const variant of [{text: ' '}, {text: 'a'.repeat(1001)}, {voice:'other'},
-    {model:'arbitrary'}, {text: 'Bearer synthetic-token-123456789'}]) {
-    assert.equal((await post({...input, ...variant})).status, 400);
+  for (const variant of [
+    { text: ' ' },
+    { text: 'a'.repeat(1001) },
+    { voice: 'other' },
+    { model: 'arbitrary' },
+    { text: 'Bearer synthetic-token-123456789' },
+  ]) {
+    assert.equal((await post({ ...input, ...variant })).status, 400);
   }
   assert.equal(calls.length, 0);
   for (const voice of ['Sulafat', 'Algieba']) {
-    const response = await post({...input, voice});
+    const response = await post({ ...input, voice });
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), {candidates: []});
-    const {url, options} = calls.at(-1);
-    assert.equal(url, 'https://aiplatform.googleapis.com/v1/projects/tesseracthub-480811/locations/global/publishers/google/models/gemini-3.8-flash-tts:generateContent');
+    assert.deepEqual(await response.json(), { candidates: [] });
+    const { url, options } = calls.at(-1);
+    assert.equal(
+      url,
+      'https://aiplatform.googleapis.com/v1/projects/tesseracthub-480811/locations/global/publishers/google/models/gemini-3.8-flash-tts:generateContent',
+    );
     assert.equal(options.headers.authorization, 'Bearer fixture-provider');
     assert.equal(options.redirect, 'error');
     const body = JSON.parse(options.body);
-    assert.deepEqual(body.contents, [{role:'user', parts:[{text:input.text}]}]);
-    assert.equal(body.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, voice);
+    assert.deepEqual(body.contents, [{ role: 'user', parts: [{ text: input.text }] }]);
+    assert.equal(
+      body.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName,
+      voice,
+    );
   }
   assert.equal(JSON.stringify(audit).includes(input.text), false);
+});
+
+test('structured Roamie chat records trace and priced usage without payload', async (t) => {
+  const rows = [];
+  let count = 0;
+  const server = createServer(
+    createHandler(
+      false,
+      async () =>
+        ++count === 1
+          ? new Response(null, { status: 503 })
+          : Response.json({ choices: [], usage: { prompt_tokens: 25, completion_tokens: 5 } }),
+      undefined,
+      undefined,
+      async () => 'roamie-api-production',
+      (e) => rows.push(e),
+    ),
+  );
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const trace = '01914673-814c-7123-9c4d-84189569fcde';
+  const res = await fetch('http://127.0.0.1:' + server.address().port + '/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      authorization: 'Bearer fixture',
+      'x-roamie-trace': trace,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: 'vertex-chat',
+      messages: [{ role: 'user', content: 'sensitive words' }],
+      temperature: 0,
+      max_tokens: 128,
+      response_format: {
+        type: 'json_schema',
+        json_schema: { name: 'test', schema: { type: 'object', properties: {} } },
+      },
+    }),
+  });
+  assert.equal(res.status, 200);
+  await res.text();
+  assert.equal(rows[0].status, 503);
+  assert.equal(rows[0].traceId, trace);
+  assert.equal(rows.at(-1).model, 'vertex-flash');
+  assert.equal(rows.at(-1).traceId, trace);
+  assert.equal(rows.at(-1).inputTokens, 25);
+  assert.ok(rows.at(-1).estimatedUsd > 0);
+  assert.doesNotMatch(JSON.stringify(rows), /fixture|sensitive words/);
 });

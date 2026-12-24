@@ -299,3 +299,18 @@ run "bounded_gateway_scaling" {
     error_message = "Respond quickly to demand and avoid downscaling during brief pauses."
   }
 }
+
+run "gateway_only_live_audio" {
+  command = plan
+  assert {
+    condition     = anytrue([for c in aws_lb_listener_rule.live.condition : try(one(c.path_pattern).values == toset(["/v1/roamie/live"]), false)]) && anytrue([for c in aws_lb_listener_rule.live.condition : try(one(c.http_request_method).values == toset(["GET"]), false)]) && jsondecode(aws_iam_role_policy.transcription.policy).Statement[0].Condition.StringEquals["aws:RequestedRegion"] == "ap-south-1"
+    error_message = "Restrict live WebSockets to the Roamie path and Mumbai recognition."
+  }
+}
+run "live_capacity" {
+  command = plan
+  assert {
+    condition     = aws_appautoscaling_policy.live.target_tracking_scaling_policy_configuration[0].target_value == 10 && aws_cloudwatch_dashboard.roamie.dashboard_name == "Roamie-Mumbai"
+    error_message = "Scale before WebSocket slots fill and expose model usage."
+  }
+}
