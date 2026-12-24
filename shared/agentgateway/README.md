@@ -246,3 +246,13 @@ aliases, then use `node runtime/catalog.mjs --apply` during a quiet editing
 window. This adds missing aliases and prices while retaining existing entries.
 It does not reconcile changed prices or remove aliases. Verify the model IDs,
 costs and signed chat requests through both replicas after deployment.
+
+## Fe3dr production menu reviews
+
+Provision the dedicated Cognito client with identity/fe3dr.yaml in the Platform
+account. Keep the client secret in the Fe3dr production workload secret only.
+Map its physical ID to clients["fe3dr-menu-production"] in the Solo deployment
+inputs. The client may request only a structured vertex-chat review of one
+inline JPEG, with at most 384 output tokens. Browser, audio and remote URL
+inputs are denied. The Fe3dr ADK uploads a metadata-free thumbnail. Never
+log request bodies or add the client to other product routes.

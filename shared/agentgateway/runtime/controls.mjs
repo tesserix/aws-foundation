@@ -86,8 +86,30 @@ export function guard(body, actor, browser) {
     (!Number.isFinite(temperature) || temperature < 0 || temperature > 2)
   )
     return 400;
+  const menu = actor === 'fe3dr-menu-production';
+  if (menu && (browser || model !== 'vertex-chat' || body.stream || body.max_tokens > 384 ||
+      body.response_format?.type !== 'json_schema' || messages.length !== 3 ||
+      messages[0]?.role !== 'system' || typeof messages[0].content !== 'string' ||
+      messages[0].content.length > 3000 || messages[1]?.role !== 'user' ||
+      !Array.isArray(messages[1].content) || messages[2]?.role !== 'user' ||
+      messages[2].content !== 'Review this menu photo.')) return 403;
   for (const m of messages) {
     if (Array.isArray(m?.content)) {
+      if (menu) {
+        const [part] = m.content;
+        const url = part?.image_url?.url;
+        const prefix = 'data:image/jpeg;base64,';
+        if (m.content.length !== 1 || Object.keys(m).length !== 2 ||
+            part?.type !== 'image_url' || Object.keys(part).length !== 2 ||
+            typeof url !== 'string' || Object.keys(part.image_url).length !== 1 ||
+            !url.startsWith(prefix) || url.length > 600000) return 400;
+        const data = url.slice(prefix.length);
+        const jpeg = Buffer.from(data, 'base64');
+        if (jpeg.toString('base64') !== data || jpeg.length < 4 ||
+            jpeg[0] !== 255 || jpeg[1] !== 216 ||
+            jpeg.at(-2) !== 255 || jpeg.at(-1) !== 217) return 400;
+        continue;
+      }
       if (browser || actor !== 'roamie-api-production' || messages.length !== 2 ||
           messages[0]?.role !== 'system' || m.role !== 'user' || Object.keys(m).length !== 2 ||
           m.content.length !== 2) return 400;

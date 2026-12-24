@@ -165,3 +165,25 @@ test('only Roamie can send a bounded MP3 with guarded transcription context', ()
     assert.ok(check());
   }
 });
+
+test('only Fe3dr menu production can submit a bounded JPEG for structured review', async () => {
+  const { guard } = await import('./controls.mjs');
+  const actor = 'fe3dr-menu-production';
+  const body = {
+    model:'vertex-chat', max_tokens:384, response_format:{type:'json_schema'},
+    messages:[
+      {role:'system',content:'Review dish'},
+      {role:'user',content:[{type:'image_url',image_url:{url:'data:image/jpeg;base64,/9j/2Q=='}}]},
+      {role:'user',content:'Review this menu photo.'},
+    ],
+  };
+  assert.equal(guard(body,actor,false), undefined);
+  for (const other of ['probe','roamie-api-production','roamie-food']) assert.ok(guard(body,other,false));
+  assert.ok(guard(body,actor,true));
+  for (const change of [{model:'bedrock-chat'},{stream:true},{max_tokens:1000},{messages:body.messages.slice(0,1)}])
+    assert.ok(guard({...body,...change},actor,false));
+  for (const url of ['https://example.com/file','data:image/jpeg;base64,QmFk','data:image/jpeg;base64,'+'A'.repeat(600001)]) {
+    body.messages[1].content[0].image_url.url=url;
+    assert.ok(guard(body,actor,false));
+  }
+});

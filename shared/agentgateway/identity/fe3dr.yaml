@@ -1,0 +1,17 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Dedicated Fe3dr production menu photo reviewer
+Resources:
+  Client:
+    Type: AWS::Cognito::UserPoolClient
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolId: ap-south-1_aOLumCLlG
+      ClientName: fe3dr-menu-production
+      GenerateSecret: true
+      ExplicitAuthFlows: [ALLOW_REFRESH_TOKEN_AUTH]
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [client_credentials]
+      AllowedOAuthScopes: [agentgateway/invoke]
+      AccessTokenValidity: 30
+      TokenValidityUnits: {AccessToken: minutes}
