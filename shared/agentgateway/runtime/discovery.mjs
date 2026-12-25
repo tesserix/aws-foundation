@@ -1,6 +1,5 @@
 // Public model metadata only. These rows never enter the routing configuration.
 const maxRows = 50000;
-export const interval = 6 * 60 * 60 * 1000;
 
 async function pages(fetchPage, key) {
   const rows = [];
@@ -96,7 +95,7 @@ export async function discoverBedrock(get) {
   return [...rows.values()];
 }
 
-function validate(rows) {
+export function validate(rows) {
   if (!Array.isArray(rows) || !rows.length || rows.length > maxRows) throw Error('Invalid catalog size');
   return rows.map(({id,publisher,status,stage,actions}) => {
     if (!Array.isArray(actions) || actions.length > 50 ||
@@ -105,24 +104,4 @@ function validate(rows) {
       throw Error('Unexpected catalog metadata');
     return {id,publisher,status,stage,actions};
   });
-}
-
-export async function refresh(store, discover, now = Date.now(), seed = [], key = row => row.publisher + '/' + row.id) {
-  const {snapshot,etag} = await store.read();
-  const previous = snapshot && {updated:snapshot.updated,rows:validate(snapshot.rows)};
-  if (previous && Number.isSafeInteger(previous.updated) && previous.updated <= now &&
-      now - previous.updated < interval) return previous;
-  try {
-    const rows = validate(await discover());
-    const listed = new Set(rows.map(key));
-    for (const row of previous?.rows ?? seed) {
-      if (!listed.has(key(row))) rows.push({...row,status:'Not in latest listing',actions:[]});
-    }
-    const next = {updated:now,rows:validate(rows)};
-    await store.write(next,etag);
-    return next;
-  } catch (error) {
-    if (!previous) throw error;
-    return {...previous,stale:true};
-  }
 }

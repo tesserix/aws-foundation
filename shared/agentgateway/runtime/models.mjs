@@ -18,3 +18,15 @@ export const cameraProfiles = Object.freeze({
   'roamie-india-claude': 'in.anthropic.claude-haiku-5-5',
   'roamie-india-openai': 'in.openai.gpt-5.6-terra',
 });
+
+// Choose a single approved alias before the existing actor and model checks.
+// No model classification request, discovery call, or automatic paid failover.
+export function agentRoute(body) {
+  if (body.response_format !== undefined || body.messages.some(m => Array.isArray(m?.content)))
+    return 'vertex-chat';
+  const message = body.messages[0];
+  const simple = !body.stream && body.messages.length === 1 && message?.role === 'user' &&
+    typeof message.content === 'string' && Buffer.byteLength(message.content) <= 2048 &&
+    body.max_tokens <= 512;
+  return simple ? 'bedrock-gemma-4b' : 'bedrock-chat';
+}

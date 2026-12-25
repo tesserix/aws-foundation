@@ -1,32 +1,42 @@
-import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { requestJson } from '@/api/base';
-import bedrock from './bedrock.json';
 import tasks from './tasks.json';
-import vertex from './vertex.json';
 
 type Route = { name: string; model: string; region: string };
-type Snapshot = { rows?: typeof vertex; updated?: number; stale?: boolean };
-
-function freshness(source?: Snapshot) {
-  if (!source?.updated) return 'Bundled snapshot · 25 Dec 2026';
-  const stale = source.stale || Date.now() - source.updated > 7 * 3600000;
-  return (stale ? 'Refresh delayed · ' : 'Synced · ') + new Date(source.updated).toLocaleString();
-}
+type Model = { id:string; publisher:string; status:string; stage:string; actions:string[] };
+type Listing = { rows?:Model[]; unavailable?:boolean };
+type InventoryData = { bedrock:Listing; vertex:Listing };
 
 export default function Inventory({ routes }: { routes: Route[] }) {
-  const { data, isError } = useQuery<{ bedrock?: Snapshot; vertex?: Snapshot }>({
-    queryKey: ['inventory'],
-    queryFn: () => requestJson('/api/inventory'),
-    refetchInterval: 5 * 60 * 1000,
-    retry: 1,
-  });
-  const aws = data?.bedrock?.rows ?? bedrock;
-  const google = data?.vertex?.rows ?? vertex;
+  const [data,setData] = useState<InventoryData>();
+  const [loading,setLoading] = useState(false);
+  const [error,setError] = useState(false);
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
+  async function load() {
+    if (active.current) return;
+    const request = new AbortController();
+    active.current = request;
+    setLoading(true);
+    setError(false);
+    setData(undefined);
+    setLimit(20);
+    setPublisher('');
+    try {
+      setData(await requestJson<InventoryData>('/api/inventory', {
+        method:'POST', cache:'no-store', signal:request.signal,
+      }));
+    } catch {
+      if (!request.signal.aborted) setError(true);
+    } finally {
+      active.current = null;
+      setLoading(false);
+    }
+  }
   const catalog = useMemo(() => [
-    ...aws.map(row => ({ ...row, cloud: 'Bedrock' })),
-    ...google.map(row => ({ ...row, cloud: 'Vertex AI' })),
-  ], [aws,google]);
+    ...(data?.bedrock.rows ?? []).map(row => ({ ...row, cloud: 'Bedrock' })),
+    ...(data?.vertex.rows ?? []).map(row => ({ ...row, cloud: 'Vertex AI' })),
+  ], [data]);
   const [query, setQuery] = useState('');
   const [cloud, setCloud] = useState('');
   const [publisher, setPublisher] = useState('');
@@ -48,9 +58,13 @@ export default function Inventory({ routes }: { routes: Route[] }) {
     (!mode || (mode === 'configured' ? row.alias : !row.alias)) &&
     row.search.includes(term));
   return <section className="inventory" aria-label="Provider catalog">
-    <p>Amazon Bedrock ({aws.length}) · {freshness(data?.bedrock)}<br />
-      Google Vertex AI ({google.length}) · {freshness(data?.vertex)}</p>
-    {isError && <p role="alert">Catalog service unavailable. Showing saved results.</p>}
+    <button onClick={load} disabled={loading}>{loading ? 'Fetching models…' : 'Fetch live catalog'}</button>
+    <p>Fetches model metadata only. Results are discarded when you close this view.</p>
+    {loading && <p role="status">Checking both providers. Large listings can take a few minutes.</p>}
+    {error && <p role="alert">Could not load the catalog. Wait a minute before trying again.</p>}
+    {data && <>
+    <p>Amazon Bedrock · {data.bedrock.rows?.length ?? 'Unavailable'}<br />
+      Google Vertex AI · {data.vertex.rows?.length ?? 'Unavailable'}</p>
     <p>Versions are grouped by model. Catalog entries require a configured route and provider access before use.</p>
     <div className="health">
       <input aria-label="Search models" type="search" placeholder="Model, publisher or action" value={query}
@@ -83,5 +97,6 @@ export default function Inventory({ routes }: { routes: Route[] }) {
         <strong>{row.alias ? 'Configured · ' + row.alias : 'No route'}</strong>
       </article>)}</div>
     {limit < rows.length && <button onClick={() => setLimit(limit + 20)}>Show more</button>}
+    </>}
   </section>;
 }
