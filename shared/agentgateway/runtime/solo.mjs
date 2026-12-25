@@ -1,3 +1,4 @@
+import { startCameraRoutes } from './catalog.mjs';
 // ECS shares localhost between the policy gateway and this adapter.
 import { allowChatOrigin } from './cors.mjs';
 import { machine, audit, admin, capacity, guard, validSpeech } from './controls.mjs';
@@ -277,6 +278,7 @@ export function handler(
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   startSync(accessToken);
+  void startCameraRoutes();
   createServer({ requestTimeout: 15000 }, handler(true)).listen(8081, '127.0.0.1');
   createServer({ requestTimeout: 15000 }, handler(false)).listen(8080, '0.0.0.0');
 }

@@ -2,7 +2,7 @@ locals {
   name         = "agentgateway-mumbai"
   model_routes = jsondecode(file("${path.module}/../runtime/models.json"))
   camera_profiles = [
-    "anthropic.claude-haiku-4-5-20251001-v1:0",
+    "anthropic.claude-haiku-5-5",
     "openai.gpt-5.6-terra",
   ]
   camera_permissions = flatten([for model in local.camera_profiles : [
