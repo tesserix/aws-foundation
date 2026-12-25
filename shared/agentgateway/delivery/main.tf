@@ -2,13 +2,12 @@ terraform {
   required_version = ">= 1.15, < 2.0"
   required_providers { aws = { source = "hashicorp/aws", version = "= 6.75.0" } }
   backend "s3" {
-    bucket                = "tesserix-agent-state-916521377677"
-    key                   = "shared/agentgateway/adapter-delivery.tfstate"
-    region                = "ap-south-1"
-    expected_bucket_owner = "916521377677"
-    allowed_account_ids   = ["916521377677"]
-    use_lockfile          = true
-    encrypt               = true
+    bucket              = "tesserix-agent-state-916521377677"
+    key                 = "shared/agentgateway/adapter-delivery.tfstate"
+    region              = "ap-south-1"
+    allowed_account_ids = ["916521377677"]
+    use_lockfile        = true
+    encrypt             = true
   }
 }
 provider "aws" {

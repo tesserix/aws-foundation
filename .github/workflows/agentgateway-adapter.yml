@@ -1,0 +1,93 @@
+name: Gateway adapter release
+on:
+  workflow_dispatch:
+    inputs:
+      authorization:
+        description: Approved main commit SHA
+        required: true
+        type: string
+      current:
+        description: Expected current adapter digest without sha256 prefix
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: agentgateway-production-delivery
+  cancel-in-progress: false
+env:
+  AWS_REGION: ap-south-1
+  CURRENT: ${{ inputs.current }}
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && github.repository == 'tesserix/aws-foundation' && inputs.authorization == github.sha
+    runs-on: ubuntu-24.04-arm
+    environment: production-plan
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      digest: ${{ steps.plan.outputs.digest }}
+      active: ${{ steps.plan.outputs.active }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build and check the ARM64 adapter
+        working-directory: shared/agentgateway/runtime
+        run: |
+          set -euo pipefail
+          [[ "$CURRENT" =~ ^[a-f0-9]{64}$ ]]
+          docker build -f Dockerfile.solo -t adapter:release .
+          docker run --rm --network none --read-only --entrypoint node adapter:release --check solo.mjs
+          docker run --rm --network none --read-only -v "$PWD:/fixtures:ro" --entrypoint node adapter:release --test /fixtures/providers.test.mjs /fixtures/inventory.test.mjs
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a
+        with:
+          aws-region: ap-south-1
+          allowed-account-ids: '916521377677'
+          role-to-assume: arn:aws:iam::916521377677:role/agentgateway-adapter-production-plan
+          role-duration-seconds: 900
+      - id: plan
+        name: Publish immutable adapter and verify service baseline
+        run: |
+          set -euo pipefail
+          registry=916521377677.dkr.ecr.ap-south-1.amazonaws.com
+          repo=agentgateway-adapter
+          tag="$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          aws ecr get-login-password | docker login "$registry" --username AWS --password-stdin
+          trap 'docker logout "$registry" >/dev/null' EXIT
+          docker tag adapter:release "$registry/$repo:$tag"
+          docker push "$registry/$repo:$tag"
+          image=$(aws ecr describe-images --repository-name "$repo" --image-ids imageTag="$tag" --query 'imageDetails[0].imageDigest' --output text)
+          [[ "$image" =~ ^sha256:[a-f0-9]{64}$ ]]
+          aws ecr wait image-scan-complete --repository-name "$repo" --image-id imageDigest="$image"
+          critical=$(aws ecr describe-image-scan-findings --repository-name "$repo" --image-id imageDigest="$image" --query 'imageScanFindings.findingSeverityCounts.CRITICAL' --output text)
+          [[ "$critical" == None || "$critical" == 0 ]]
+          active=$(python3 scripts/agentgateway_adapter.py plan "$CURRENT" "${image#sha256:}")
+          echo "active=$active" >> "$GITHUB_OUTPUT"
+          echo "digest=${image#sha256:}" >> "$GITHUB_OUTPUT"
+          echo "Adapter only on $active from sha256:$CURRENT to $image" >> "$GITHUB_STEP_SUMMARY"
+  deploy:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a
+        with:
+          aws-region: ap-south-1
+          allowed-account-ids: '916521377677'
+          role-to-assume: arn:aws:iam::916521377677:role/agentgateway-adapter-production
+          role-duration-seconds: 900
+      - name: Update the adapter and wait for the exact service revision
+        env:
+          ACTIVE: ${{ needs.publish.outputs.active }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
+        run: python3 scripts/agentgateway_adapter.py "$ACTIVE" "$CURRENT" "$DIGEST"
