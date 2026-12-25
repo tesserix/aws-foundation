@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { discoverVertex, discoverBedrock, refresh, interval } from './discovery.mjs';
+import { discoverVertex, discoverBedrock, validate } from './discovery.mjs';
 
 test('Vertex follows every page, groups versions by publisher and drops private metadata', async () => {
   const pages = [
@@ -30,53 +30,11 @@ test('Bedrock resolves India profiles on later pages without claiming global rou
   assert.deepEqual(rows.map(row => [row.id,row.status]), [['x.chat','Mumbai on demand'],['y.z','India profile']]);
 });
 
-test('restart restores each persisted snapshot and failed or empty refresh keeps the previous timestamp', async () => {
+test('manual requests return only display metadata and reject invalid listings', () => {
   const row = {id:'test',publisher:'vendor',actions:[],status:'Catalog only',stage:'GA'};
-  let stored;
-  const store = {
-    read: async () => ({snapshot:stored, etag:stored && 'old'}),
-    write: async (data, etag) => {
-      assert.equal(etag, stored && 'old');
-      stored = data;
-    },
-  };
-  const now = Date.now();
-  await refresh(store, async () => [row], now);
-  assert.equal((await refresh(store, assert.fail, now+1)).updated, now);
-  for (const fail of [async () => [], async () => { throw Error('timeout'); }]) {
-    const result = await refresh(store, fail, now+interval);
-    assert.equal(result.updated, now);
-    assert.deepEqual(result.rows,[row]);
-    assert.equal(result.stale,true);
-  }
-  const next = await refresh(store, async () => [{...row,id:'new'}], now+interval);
-  assert.equal(next.rows[0].id,'new');
-  assert.equal(stored.updated,now+interval);
-});
-
-test('a regional response does not silently discard previously visible models', async () => {
-  const old = {id:'old',publisher:'X',stage:'GA',status:'Mumbai on demand',actions:['TEXT']};
-  const snapshot = {rows:[old],updated:1};
-  let saved;
-  const result = await refresh({
-    read:async () => ({snapshot,etag:'first'}),
-    write:async value => { saved = value; },
-  }, async () => [{...old,id:'new'}], interval+1);
-  assert.deepEqual(result.rows.map(row => row.id),['new','old']);
-  assert.equal(saved.rows[1].status,'Not in latest listing');
-  assert.deepEqual(saved.rows[1].actions,[]);
-});
-
-test('a concurrent snapshot winner is never overwritten with an unconditional retry', async () => {
-  const row = {id:'first',publisher:'X',stage:'GA',status:'Catalog only',actions:[]};
-  let attempts = 0;
-  const result = await refresh({
-    read:async () => ({snapshot:{rows:[row],updated:1},etag:'first'}),
-    write:async (_,etag) => { attempts++; assert.equal(etag,'first'); throw Error('412'); },
-  },async () => [{...row,id:'second'}],interval+1);
-  assert.equal(attempts,1);
-  assert.equal(result.stale,true);
-  assert.equal(result.rows[0].id,'first');
+  assert.deepEqual(validate([{...row,privateUrl:'https://example.com'}]),[row]);
+  assert.throws(() => validate([]));
+  assert.throws(() => validate([{...row,publisher:'arn:aws:private'}]));
 });
 
 test('Model Garden uses the publisher wildcard and combines the catalog with Mumbai metadata', async () => {

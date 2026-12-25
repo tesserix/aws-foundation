@@ -3,7 +3,7 @@ import { startCameraRoutes } from './catalog.mjs';
 import { allowChatOrigin } from './cors.mjs';
 import { machine, audit, admin, capacity, guard, validSpeech } from './controls.mjs';
 import { manage, verifiedBrowser } from './management.mjs';
-import { inventory, startSync } from './sync.mjs';
+import { liveCatalog } from './live-catalog.mjs';
 import { consoleGet, record } from './console.mjs';
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
@@ -62,11 +62,15 @@ export function handler(
   verifyBrowser = verifiedBrowser,
   identify = machine,
   write = (event) => console.log(JSON.stringify(event)),
+  discover = liveCatalog,
 ) {
   const enter = capacity();
+  let busy = false;
+  let nextCatalog = 0;
   return async (req, res) => {
     const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), 110000);
+    const catalog = !internal && req.url === '/console/api/inventory';
+    const timer = setTimeout(() => abort.abort(), catalog ? 300000 : 110000);
     res.on('close', () => abort.abort());
     res.setHeader('cache-control', 'no-store');
     try {
@@ -93,10 +97,24 @@ export function handler(
           : 'other';
         if (req.method === 'GET' && !(await verify(req))) return res.writeHead(403).end();
       }
-      if (!internal && req.method === 'GET' && req.url === '/console/api/inventory') {
-        res.setHeader('content-type', 'application/json');
-        res.setHeader('cache-control', 'private, no-store');
-        return res.end(JSON.stringify(inventory));
+      if (catalog) {
+        if (req.method !== 'POST') return res.writeHead(405, {allow:'POST'}).end();
+        if (req.headers.origin !== 'https://agentgateway.tesserix.app' || !(await verify(req)))
+          return res.writeHead(403).end();
+        if (busy || Date.now() < nextCatalog)
+          return res.writeHead(429, {'retry-after':'60'}).end();
+        busy = true;
+        nextCatalog = Date.now() + 60000;
+        res.setHeader('content-type','application/json');
+        // JSON whitespace keeps the ALB connection open during long publisher listings.
+        const heartbeat = setInterval(() => res.write(' '), 30000);
+        try {
+          const result = await discover(token,abort.signal,send);
+          return res.end(JSON.stringify(result));
+        } finally {
+          clearInterval(heartbeat);
+          busy = false;
+        }
       }
       if (
         !internal &&
@@ -277,7 +295,6 @@ export function handler(
   };
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  startSync(accessToken);
   void startCameraRoutes();
   createServer({ requestTimeout: 15000 }, handler(true)).listen(8081, '127.0.0.1');
   createServer({ requestTimeout: 15000 }, handler(false)).listen(8080, '0.0.0.0');
