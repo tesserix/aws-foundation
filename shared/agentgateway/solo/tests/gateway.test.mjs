@@ -59,10 +59,10 @@ test('stable gateway supports both backends and enforces the production policy',
         iss: jwt.issuer,
         token_use: 'access',
         scope: 'agentgateway/invoke',
-        ...overrides,
         sub: client,
         client_id: client,
         exp: Math.floor(Date.now() / 1000) + 90,
+        ...overrides,
       });
     return data + '.' + sign('sha256', Buffer.from(data), privateKey).toString('base64url');
   }
@@ -247,7 +247,8 @@ test('stable gateway supports both backends and enforces the production policy',
   assert.equal(reply.status, 200);
   assert.equal((await reply.json()).choices[0].message.content, 'bedrock reply');
   for (const access of [undefined, browser,token('unapproved'),token('test-client',{scope:'openid'}),
-    token('test-client',{token_use:'id'}),token('test-client',{iss:'https://wrong.example'})]) {
+    token('test-client',{token_use:'id'}),token('test-client',{iss:'https://wrong.example'}),
+    token('test-client',{exp:1}),token('test-client',{scope:'agentgateway/invoke openid'})]) {
     for (const path of ['/v1/chat/completions','/v1/speech']) {
       const denied = await fetch(origin + path, {
         method:'POST', headers:{'content-type':'application/json',...(access ? {authorization:'Bearer ' + access} : {})},

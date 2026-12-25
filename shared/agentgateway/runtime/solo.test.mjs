@@ -363,7 +363,7 @@ test('auto picks one compatible route without catalog calls or paid retries', as
   assert.deepEqual(calls,['bedrock-gemma-4b','bedrock-chat','vertex-chat','vertex-flash','bedrock-gemma-4b']);
 });
 
-test('anonymous chat never triggers a configuration read and console pages require a verified session', async t => {
+test('anonymous server requests cannot reach inference and console pages require a verified session', async t => {
   const calls = [];
   const server = createServer(createHandler(false, async url => {
     calls.push(url);
@@ -377,7 +377,7 @@ test('anonymous chat never triggers a configuration read and console pages requi
   }
   for (const authorization of ['', 'Bearer invalid']) {
     const response = await fetch(base + '/v1/chat/completions',{
-      method:'POST',headers:{origin:'https://roamie.tesserix.app',authorization},
+      method:'POST',headers:{authorization},
     });
     assert.equal(response.status,401);
   }

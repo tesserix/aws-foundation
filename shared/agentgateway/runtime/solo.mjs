@@ -86,8 +86,10 @@ export function handler(
         !internal && (req.method !== 'GET' || req.url.startsWith('/console/api/'))
           ? audit(req, res, write)
           : {};
+      let session;
       const verify = async (req) => {
-        if (!(await verifyBrowser(req))) return false;
+        session ??= await verifyBrowser(req);
+        if (!session) return false;
         eventLog.actor = admin(req);
         return true;
       };
