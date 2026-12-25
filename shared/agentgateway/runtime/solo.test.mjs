@@ -335,3 +335,30 @@ test('only an explicit same-origin admin POST fetches a live catalog, without ca
   assert.equal((await post()).status,429);
   assert.equal(calls,1);
 });
+
+test('auto picks one compatible route without catalog calls or paid retries', async t => {
+  const calls = [];
+  const server = createServer(handler(false, async (url, options) => {
+    assert.equal(url,'http://127.0.0.1:4000/v1/chat/completions');
+    const request = JSON.parse(options.body);
+    calls.push(request.model);
+    return request.messages[0].content === 'busy' ? new Response(null,{status:429}) : Response.json({model:request.model});
+  }));
+  await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
+  t.after(() => server.close());
+  const post = async extra => {
+    const res = await fetch('http://127.0.0.1:' + server.address().port + '/v1/chat/completions',{
+      method:'POST',headers:{authorization:'Bearer synthetic','content-type':'application/json'},
+      body:JSON.stringify({model:'auto',max_tokens:128,messages:[{role:'user',content:'Summarize this.'}],...extra}),
+    });
+    await res.text();
+    return res.status;
+  };
+  assert.equal(await post({}),200);
+  assert.equal(await post({max_tokens:1024}),200);
+  assert.equal(await post({response_format:{type:'json_schema',json_schema:{name:'result',schema:{type:'object'}}}}),200);
+  assert.equal(await post({model:'vertex-flash'}),200);
+  assert.equal(await post({messages:[{role:'user',content:'busy'}]}),429);
+  assert.equal(await post({messages:[{role:'user',content:[{type:'image_url'}]}]}),400);
+  assert.deepEqual(calls,['bedrock-gemma-4b','bedrock-chat','vertex-chat','vertex-flash','bedrock-gemma-4b']);
+});
