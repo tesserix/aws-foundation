@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Activity } from 'lucide-react';
 import { requestJson } from '@/api/base';
 import './platform.css';
 
+const Inventory = lazy(() => import('./Inventory'));
+
 export function Overview() {
+  const [browse, setBrowse] = useState(false);
   const [input, setInput] = useState(1000);
   const [output, setOutput] = useState(250);
   const { data, error, isFetching, refetch } = useQuery({
@@ -41,6 +44,10 @@ export function Overview() {
           <span>Configuration {data.synced ? 'synced' : 'out of sync'}</span>
           <a href="https://aregistry.tesserix.app/">Agent Registry</a>
         </div>
+        <details onToggle={e => setBrowse(e.currentTarget.open)}>
+          <summary>Browse Bedrock and Vertex AI models</summary>
+          {browse && <Suspense fallback={<p>Loading catalog…</p>}><Inventory routes={data.routes} /></Suspense>}
+        </details>
         <h2>Compare model costs</h2>
         <p>
           Estimated USD per request at standard Mumbai text rates. Actual billing depends on usage,
