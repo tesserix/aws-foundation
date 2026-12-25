@@ -2,6 +2,8 @@
 import { pathToFileURL } from 'node:url';
 import routes from './models.json' with { type: 'json' };
 
+import { cameraProfiles } from './models.mjs';
+
 export function additions(existing, current = {}) {
   const models = [];
   const catalog = structuredClone(current);
@@ -23,6 +25,13 @@ export function additions(existing, current = {}) {
       group.models[model] = { rates: { input: String(input), output: String(output) } };
       changed = true;
     }
+  }
+  // No invented prices. Leave provider-specific rates to the reviewed billing catalog.
+  for (const [name, model] of Object.entries(cameraProfiles)) {
+    const row = existing.find(item => item.id === name);
+    if (row?.value && (row.value.params?.model !== model || row.value.params.awsRegion !== 'ap-south-1'))
+      throw Error('Unexpected India camera profile');
+    if (!row) models.push({name,provider:'bedrock',params:{model,awsRegion:'ap-south-1'},auth:{aws:{}}});
   }
   return { models, catalog: changed ? catalog : null };
 }
@@ -67,5 +76,45 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         throw Error('Review existing route ' + name);
     }
     console.log('Verified models and rate entries', Object.keys(routes).length);
+  }
+}
+
+// Only populate the three camera dependencies through the private Solo listener.
+// Never change unrelated routes, existing bindings, credentials or pricing.
+export async function ensureCameraRoutes(store = resources) {
+  const expected = additions([]).models.filter(m =>
+    m.name === 'vertex-flash' || Object.hasOwn(cameraProfiles, m.name));
+  async function missing() {
+    const rows = await store('llm.model');
+    if (!Array.isArray(rows)) throw Error('Missing gateway catalog');
+    return expected.filter(model => {
+      const row = rows.find(r => r.id === model.name);
+      if (!row) return true;
+      if (row.value?.provider !== model.provider ||
+          Object.entries(model.params).some(([k,v]) => row.value.params?.[k] !== v))
+        throw Error('Camera route conflict');
+      return false;
+    });
+  }
+  const pending = await missing();
+  if (pending.length) {
+    await store('llm.model', pending);
+    if ((await missing()).length) throw Error('Camera routes did not persist');
+  }
+  return expected.length;
+}
+
+export async function startCameraRoutes() {
+  for (const delay of [1000, 3000, 10000, 30000, 60000]) {
+    await new Promise(resolve => setTimeout(resolve, delay));
+    try {
+      const count = await ensureCameraRoutes();
+      console.log(JSON.stringify({operation:'camera-routes',status:'ready',count}));
+      return;
+    } catch (error) {
+      const conflict = error.message === 'Camera route conflict';
+      console.warn(JSON.stringify({operation:'camera-routes',status:conflict ? 'conflict' : 'unavailable'}));
+      if (conflict) return;
+    }
   }
 }

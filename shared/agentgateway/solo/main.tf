@@ -1,6 +1,27 @@
 locals {
   name         = "agentgateway-mumbai"
   model_routes = jsondecode(file("${path.module}/../runtime/models.json"))
+  camera_profiles = [
+    "anthropic.claude-haiku-5-5",
+    "openai.gpt-5.6-terra",
+  ]
+  camera_permissions = flatten([for model in local.camera_profiles : [
+    {
+      Effect    = "Allow"
+      Action    = ["bedrock:InvokeModel"]
+      Resource  = ["arn:aws:bedrock:ap-south-1:916521377677:inference-profile/in.${model}"]
+      Condition = { StringEquals = { "aws:RequestedRegion" = "ap-south-1" } }
+    },
+    {
+      Effect   = "Allow"
+      Action   = ["bedrock:InvokeModel"]
+      Resource = [for region in ["ap-south-1", "ap-south-2"] : "arn:aws:bedrock:${region}::foundation-model/${model}"]
+      Condition = { StringEquals = {
+        "aws:RequestedRegion"         = "ap-south-1"
+        "bedrock:InferenceProfileArn" = "arn:aws:bedrock:ap-south-1:916521377677:inference-profile/in.${model}"
+      } }
+    }
+  ]])
   trust = jsonencode({
     Version = "2012-10-17"
     Statement = [{
@@ -36,12 +57,12 @@ resource "aws_iam_role_policy" "invoke" {
   role = aws_iam_role.task.name
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
+    Statement = concat([{
       Effect    = "Allow"
       Action    = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
       Resource  = [for route in local.model_routes : "arn:aws:bedrock:ap-south-1::foundation-model/${route.model}" if route.region == "ap-south-1"]
       Condition = { StringEquals = { "aws:RequestedRegion" = "ap-south-1" } }
-    }]
+    }], local.camera_permissions)
   })
 }
 resource "aws_cloudwatch_log_group" "gateway" {

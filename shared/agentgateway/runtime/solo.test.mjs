@@ -140,6 +140,10 @@ test('only authenticated same-origin requests reach editable gateway resources',
         ],
       }),
     });
+  assert.equal((await fetch(base + 'inventory')).status, 403);
+  const inventory = await fetch(base + 'inventory', {headers:{'x-amzn-oidc-data':'signed'}});
+  assert.equal(inventory.status, 405);
+  assert.equal(calls.length, 0);
   const resource = 'config/resources/llm.model';
   assert.equal((await put(resource, 'invalid')).status, 403);
   assert.equal((await put(resource, 'signed', 'https://other.example')).status, 403);
@@ -250,4 +254,111 @@ test('only production Roamie can synthesize bounded speech using the two fixed v
     assert.equal(body.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, voice);
   }
   assert.equal(JSON.stringify(audit).includes(input.text), false);
+});
+
+test('Roamie routes dense camera pages through the same metered gateway, without logging content', async (t) => {
+  const events = [];
+  const calls = [];
+  const server = createServer(createHandler(false, async (url, options) => {
+    const body = JSON.parse(options.body);
+    calls.push(body.model);
+    if (calls.length === 3) return new Response(null, {status:429});
+    return Response.json({model:body.model === 'vertex-flash' ? 'google/gemini-3.5-flash' : 'google/gemini-3.5-flash-lite',
+      usage:{prompt_tokens:1000,completion_tokens:100},choices:[{message:{content:'private answer'}}]});
+  }, undefined, undefined, async () => 'roamie-api-production', event => events.push(event)));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const post = name => fetch('http://127.0.0.1:' + server.address().port + '/v1/chat/completions', {
+    method:'POST', headers:{authorization:'Bearer synthetic','content-type':'application/json'},
+    body: JSON.stringify({model:'vertex-chat', max_tokens:4096,
+      response_format:{type:'json_schema',json_schema:{name,schema:{type:'object'}}},
+      messages:[{role:'system',content:'Read the passage.'},{role:'user',content:[
+        {type:'image_url',image_url:{url:'data:image/jpeg;base64,/9j/2Q=='}},
+        {type:'text',text:'Source: auto. Target: en.'}]}]})
+  });
+  for (const name of ['roamie_photo','roamie_photo_dense']) {
+    const response = await post(name);
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).choices[0].message.content,'private answer');
+  }
+  assert.equal((await post('roamie_photo_dense')).status,429);
+  assert.deepEqual(calls,['vertex-chat','vertex-flash','vertex-flash']);
+  assert.deepEqual(events.map(e=>e.model),calls);
+  assert.equal(events[0].inputTokens,1000);
+  assert.equal(events[1].outputTokens,100);
+  assert.equal(events[1].estimatedUsd,0.00264);
+  assert.equal(events[2].estimatedUsd,undefined);
+  assert.doesNotMatch(JSON.stringify(events), /private answer|base64|Target:|synthetic/);
+});
+
+test('India fallback requires Roamie camera scope and a consent-versioned schema', async (t) => {
+  const calls = [];
+  const server = createServer(createHandler(false, async (url, options) => {
+    calls.push(JSON.parse(options.body).model);
+    return Response.json({choices:[]});
+  }, undefined, undefined, async bearer => bearer === 'Bearer product' ? 'roamie-api-production' : 'probe', () => {}));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const send = (name,token='product',model='vertex-chat') => fetch('http://127.0.0.1:' + server.address().port + '/v1/chat/completions',{
+    method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
+    body:JSON.stringify({model,max_tokens:4096,response_format:{type:'json_schema',json_schema:{name,schema:{type:'object'}}},
+      messages:[{role:'system',content:'Translate.'},{role:'user',content:[
+        {type:'image_url',image_url:{url:'data:image/jpeg;base64,/9j/2Q=='}},{type:'text',text:'Source: auto. Target: en.'}]}]})
+  });
+  for (const provider of ['claude','openai']) {
+    const name = 'roamie_photo_in_v1_' + provider;
+    assert.equal((await send(name,'other')).status,400);
+    assert.equal((await send(name,'product','roamie-india-'+provider)).status,400);
+    assert.equal((await send(name)).status,200);
+  }
+  assert.equal((await send('roamie_photo_global')).status,400);
+  assert.deepEqual(calls,['roamie-india-claude','roamie-india-openai']);
+});
+
+test('only an explicit same-origin admin POST fetches a live catalog, without caching', async t => {
+  let calls = 0;
+  const server = createServer(createHandler(false, assert.fail, undefined,
+    async req => req.headers['x-amzn-oidc-data'] === 'signed', undefined, () => {},
+    async () => { calls++; return {bedrock:{rows:[{id:'live'}]}}; }));
+  await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
+  t.after(() => server.close());
+  const url = 'http://127.0.0.1:' + server.address().port + '/console/api/inventory';
+  const post = (origin = 'https://agentgateway.tesserix.app', identity = 'signed') =>
+    fetch(url,{method:'POST',headers:{origin,'x-amzn-oidc-data':identity}});
+  assert.equal((await post('https://other.example')).status,403);
+  assert.equal((await post(undefined,'invalid')).status,403);
+  assert.equal(calls,0);
+  const response = await post();
+  assert.equal(response.status,200);
+  assert.match(response.headers.get('cache-control'),/no-store/);
+  assert.deepEqual(await response.json(),{bedrock:{rows:[{id:'live'}]}});
+  assert.equal((await post()).status,429);
+  assert.equal(calls,1);
+});
+
+test('auto picks one compatible route without catalog calls or paid retries', async t => {
+  const calls = [];
+  const server = createServer(handler(false, async (url, options) => {
+    assert.equal(url,'http://127.0.0.1:4000/v1/chat/completions');
+    const request = JSON.parse(options.body);
+    calls.push(request.model);
+    return request.messages[0].content === 'busy' ? new Response(null,{status:429}) : Response.json({model:request.model});
+  }));
+  await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
+  t.after(() => server.close());
+  const post = async extra => {
+    const res = await fetch('http://127.0.0.1:' + server.address().port + '/v1/chat/completions',{
+      method:'POST',headers:{authorization:'Bearer synthetic','content-type':'application/json'},
+      body:JSON.stringify({model:'auto',max_tokens:128,messages:[{role:'user',content:'Summarize this.'}],...extra}),
+    });
+    await res.text();
+    return res.status;
+  };
+  assert.equal(await post({}),200);
+  assert.equal(await post({max_tokens:1024}),200);
+  assert.equal(await post({response_format:{type:'json_schema',json_schema:{name:'result',schema:{type:'object'}}}}),200);
+  assert.equal(await post({model:'vertex-flash'}),200);
+  assert.equal(await post({messages:[{role:'user',content:'busy'}]}),429);
+  assert.equal(await post({messages:[{role:'user',content:[{type:'image_url'}]}]}),400);
+  assert.deepEqual(calls,['bedrock-gemma-4b','bedrock-chat','vertex-chat','vertex-flash','bedrock-gemma-4b']);
 });

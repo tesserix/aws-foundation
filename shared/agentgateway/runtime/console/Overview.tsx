@@ -1,10 +1,14 @@
-import { useState } from 'react';
+import { Usage } from './Usage';
+import { lazy, Suspense, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Activity } from 'lucide-react';
 import { requestJson } from '@/api/base';
 import './platform.css';
 
+const Inventory = lazy(() => import('./Inventory'));
+
 export function Overview() {
+  const [browse, setBrowse] = useState(false);
   const [input, setInput] = useState(1000);
   const [output, setOutput] = useState(250);
   const { data, error, isFetching, refetch } = useQuery({
@@ -41,6 +45,11 @@ export function Overview() {
           <span>Configuration {data.synced ? 'synced' : 'out of sync'}</span>
           <a href="https://aregistry.tesserix.app/">Agent Registry</a>
         </div>
+        <details onToggle={e => setBrowse(e.currentTarget.open)}>
+          <summary>Browse Bedrock and Vertex AI models</summary>
+          {browse && <Suspense fallback={<p>Loading catalog…</p>}><Inventory routes={data.routes} /></Suspense>}
+        </details>
+        <Usage routes={data.routes} />
         <h2>Compare model costs</h2>
         <p>
           Estimated USD per request at standard Mumbai text rates. Actual billing depends on usage,
@@ -119,6 +128,10 @@ export function Overview() {
         <h2>Access and limits</h2>
         <article className="limits">
           <strong>POST /v1/chat/completions</strong>
+          <p>Agents can set <code>model</code> to <code>auto</code> for a single
+            request to Gemma 3 4B for short prompts, GPT-OSS 20B for general text,
+            or Vertex AI for supported structured and multimedia requests.
+            Client restrictions still apply.</p>
           <p>
             Machine clients need a Cognito access token with the agentgateway/invoke scope. The
             playground uses your Google session.

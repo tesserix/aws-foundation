@@ -42,7 +42,7 @@ The shared browser client has its own rate bucket. The private load balancer
 probe remains /ready. Configuration, logs and debug APIs are not published.
 
 * `bedrock-chat` uses an explicit on-demand foundation model in `ap-south-1`.
-  No global, cross-region or inference-profile ARN is permitted.
+  General clients use single-region models only. Roamie camera failover has a narrow exception for two India-only profiles (Claude Haiku 4.5 and GPT-5.6 Terra). The Roamie API must require India v1 consent before using either schema. The gateway issues requests in Mumbai and processing can also occur in Hyderabad. No global profiles. Verify destination regions, support for structured image input, pricing, access and quotas before enabling this feature. Missing usage or rates mean unknown cost.
 * `vertex-chat` uses the regional OpenAI-compatible Gemini endpoint in
   `asia-south1`. The local adapter forwards only provider authorization.
 * Each replica allows 60 requests and 50,000 tokens per minute per client.
@@ -261,3 +261,36 @@ inputs. The client may request only a structured vertex-chat review of one
 inline JPEG, with at most 384 output tokens. Browser, audio and remote URL
 inputs are denied. The Fe3dr ADK uploads a metadata-free thumbnail. Never
 log request bodies or add the client to other product routes.
+
+## On-demand Solo console inventory
+
+Models, Providers and Platform usage offer Fetch live catalog. Opening the
+view and routing agent requests never trigger discovery. Only a same-origin
+POST from a verified console administrator can list models. Each task allows
+one listing at a time with a minimum of one minute between starts.
+
+The adapter fetches public Model Garden metadata from us-central1 and
+asia-south1 and lists Mumbai Bedrock models and India profiles. Responses
+use no-store. Closing the catalog discards the results. No S3 or database
+reads or writes are needed for inventory. The historical bucket and policy
+remain represented by solo/inventory.cfn.json. No catalog setup is required
+for routing. Existing route records, usage logs and permissions are separate.
+
+Platform usage reads the existing authenticated Solo log analytics endpoint
+every minute. Its hour, day and week windows cover retained requests only.
+Provider invoices may differ from Solo's estimates. The direct speech
+endpoint bypasses Solo request logs and is outside this view.
+
+## Cost-aware requests
+
+Send `"model": "auto"` to the existing authenticated chat endpoint with an
+explicit output limit. A single non-streaming user message of up to 2,048
+UTF-8 bytes requesting at most 512 output tokens uses bedrock-gemma-4b.
+Other ordinary text uses bedrock-chat. Structured and multimodal requests
+start on vertex-chat and still pass the existing client, schema, and camera
+rules. Speech and explicit model choices retain their existing routes.
+
+These are static routing rules based on the reviewed rates and supported
+formats. They do not measure prompt complexity or impose a spending cap.
+The gateway makes no paid classification request and does not retry another
+model after an error. The analytics view reports the actual selected alias.
