@@ -43,7 +43,8 @@ jobs:
           docker run --rm --network none --read-only --entrypoint node adapter:release --check solo.mjs
           docker run --rm --network none --read-only -v "$PWD:/fixtures:ro" --entrypoint node adapter:release --test /fixtures/providers.test.mjs /fixtures/inventory.test.mjs
       - name: Install the ECS registration client
-        run: python3 -m pip install --disable-pip-version-check --only-binary=:all: boto3==1.42.50
+        run: |
+          python3 -m pip install --disable-pip-version-check --only-binary=:all: boto3==1.42.50
       - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708
         with:
           aws-region: ap-south-1
@@ -82,7 +83,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Install the ECS registration client
-        run: python3 -m pip install --disable-pip-version-check --only-binary=:all: boto3==1.42.50
+        run: |
+          python3 -m pip install --disable-pip-version-check --only-binary=:all: boto3==1.42.50
       - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708
         with:
           aws-region: ap-south-1
