@@ -134,7 +134,7 @@ export function guard(body, actor, browser) {
       if (audio?.type === 'image_url') {
         const url = audio.image_url?.url;
         const prefix = 'data:image/jpeg;base64,';
-        if (body.response_format?.json_schema?.name !== 'roamie_photo' ||
+        if (!['roamie_photo','roamie_photo_dense'].includes(body.response_format?.json_schema?.name) ||
             !Number.isInteger(body.max_tokens) || body.max_tokens < 1 ||
             Object.keys(audio).length !== 2 || typeof url !== 'string' ||
             Object.keys(audio.image_url).length !== 1 || !url.startsWith(prefix) ||

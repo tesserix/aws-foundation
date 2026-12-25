@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 import { defaultProvider } from '@aws-sdk/credential-provider-node';
 import { createFederatedAuth, proxyVertex, validateRequest } from './vertex.mjs';
 
-import { aliases, vertexModels } from './models.mjs';
+import { aliases, vertexModels, pricing } from './models.mjs';
 
 let auth;
 const upstream = 'http://127.0.0.1:4000/v1/chat/completions';
@@ -26,6 +26,30 @@ const vertex = {
 async function accessToken() {
   auth ??= createFederatedAuth(process.env, defaultProvider());
   return (await auth.getAccessToken()).token;
+}
+
+// Forward unchanged. Only bounded usage metadata is retained in the audit event.
+async function* meter(source, event) {
+  const parts = [];
+  let size = 0;
+  for await (const chunk of source) {
+    size += chunk.length;
+    if (size <= 262144) parts.push(chunk);
+    yield chunk;
+  }
+  if (size > 262144) return;
+  try {
+    const {model, usage} = JSON.parse(Buffer.concat(parts).toString('utf8'));
+    const input = usage?.prompt_tokens;
+    const output = usage?.completion_tokens;
+    if (![input, output].every(n => Number.isSafeInteger(n) && n >= 0)) return;
+    event.inputTokens = input;
+    event.outputTokens = output;
+    const rate = pricing('openai', model).usdPerMillion;
+    if (rate) event.estimatedUsd = (input * rate.input + output * rate.output) / 1e6;
+  } catch {
+    // Missing usage must not fail delivery or be recorded as zero cost.
+  }
 }
 
 export function handler(
@@ -192,6 +216,14 @@ export function handler(
         ) {
           return res.writeHead(400).end();
         }
+        if (eventLog.actor === 'roamie-api-production' &&
+            body.messages[1]?.content?.[0]?.type === 'image_url') {
+          eventLog.operation = 'camera';
+          if (format.json_schema.name === 'roamie_photo_dense') {
+            body.model = 'vertex-flash';
+            eventLog.model = body.model;
+          }
+        }
         response = await send(upstream, {
           method: 'POST',
           redirect: 'error',
@@ -218,7 +250,12 @@ export function handler(
           ? 'text/event-stream'
           : 'application/json',
       );
-      await pipeline(Readable.fromWeb(response.body), res, { signal: abort.signal });
+      const stream = Readable.fromWeb(response.body);
+      if (eventLog.actor === 'roamie-api-production' && !speech && !internal) {
+        await pipeline(stream, source => meter(source, eventLog), res, { signal: abort.signal });
+      } else {
+        await pipeline(stream, res, { signal: abort.signal });
+      }
     } catch (error) {
       if (res.headersSent) res.destroy();
       else res.writeHead(error.status ?? 502).end();

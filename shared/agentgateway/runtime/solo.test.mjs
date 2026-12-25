@@ -251,3 +251,38 @@ test('only production Roamie can synthesize bounded speech using the two fixed v
   }
   assert.equal(JSON.stringify(audit).includes(input.text), false);
 });
+
+test('Roamie routes dense camera pages through the same metered gateway, without logging content', async (t) => {
+  const events = [];
+  const calls = [];
+  const server = createServer(createHandler(false, async (url, options) => {
+    const body = JSON.parse(options.body);
+    calls.push(body.model);
+    if (calls.length === 3) return new Response(null, {status:429});
+    return Response.json({model:body.model === 'vertex-flash' ? 'google/gemini-3.5-flash' : 'google/gemini-3.5-flash-lite',
+      usage:{prompt_tokens:1000,completion_tokens:100},choices:[{message:{content:'private answer'}}]});
+  }, undefined, undefined, async () => 'roamie-api-production', event => events.push(event)));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const post = name => fetch('http://127.0.0.1:' + server.address().port + '/v1/chat/completions', {
+    method:'POST', headers:{authorization:'Bearer synthetic','content-type':'application/json'},
+    body: JSON.stringify({model:'vertex-chat', max_tokens:4096,
+      response_format:{type:'json_schema',json_schema:{name,schema:{type:'object'}}},
+      messages:[{role:'system',content:'Read the passage.'},{role:'user',content:[
+        {type:'image_url',image_url:{url:'data:image/jpeg;base64,/9j/2Q=='}},
+        {type:'text',text:'Source: auto. Target: en.'}]}]})
+  });
+  for (const name of ['roamie_photo','roamie_photo_dense']) {
+    const response = await post(name);
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).choices[0].message.content,'private answer');
+  }
+  assert.equal((await post('roamie_photo_dense')).status,429);
+  assert.deepEqual(calls,['vertex-chat','vertex-flash','vertex-flash']);
+  assert.deepEqual(events.map(e=>e.model),calls);
+  assert.equal(events[0].inputTokens,1000);
+  assert.equal(events[1].outputTokens,100);
+  assert.equal(events[1].estimatedUsd,0.00264);
+  assert.equal(events[2].estimatedUsd,undefined);
+  assert.doesNotMatch(JSON.stringify(events), /private answer|base64|Target:|synthetic/);
+});
