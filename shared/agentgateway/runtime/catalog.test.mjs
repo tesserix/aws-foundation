@@ -46,3 +46,27 @@ test('India failover profiles are internal and do not grant general access', asy
     assert.equal(row.params.model,profile);
   }
 });
+
+test('camera bootstrap only adds missing internal routes and verifies persistence', async () => {
+  const { ensureCameraRoutes } = await import('./catalog.mjs');
+  const rows = [{id:'unrelated',value:{provider:'custom'}}];
+  let writes = 0;
+  const store = async (kind, values) => {
+    assert.equal(kind, 'llm.model');
+    if (values) {
+      writes++;
+      rows.push(...values.map(value => ({id:value.name,value,source:'database'})));
+    }
+    return rows;
+  };
+  await ensureCameraRoutes(store);
+  assert.deepEqual(rows.slice(1).map(r => r.id).sort(),
+    ['roamie-india-claude','roamie-india-openai','vertex-flash']);
+  assert.equal(rows.find(r=>r.id==='roamie-india-claude').value.params.model, 'in.anthropic.claude-haiku-5-5');
+  await ensureCameraRoutes(store);
+  assert.equal(writes,1);
+  rows[1].value.provider='unexpected';
+  await assert.rejects(ensureCameraRoutes(store), /conflict/);
+  assert.equal(writes,1);
+  await assert.rejects(ensureCameraRoutes(async () => []), /persist/);
+});
