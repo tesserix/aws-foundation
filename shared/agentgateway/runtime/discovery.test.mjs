@@ -90,3 +90,22 @@ test('Model Garden uses the publisher wildcard and combines the catalog with Mum
   assert.deepEqual(hosts.sort(),['asia-south1-aiplatform.googleapis.com','us-central1-aiplatform.googleapis.com']);
   assert.deepEqual(rows.map(row=>row.id).sort(),['garden','regional','shared']);
 });
+
+test('large Model Garden listings survive throttling and retain the last page', async () => {
+  let throttled = false;
+  const rows = await discoverVertex(async url => {
+    if (url.hostname.startsWith('asia-south1-')) return {publisherModels:[]};
+    const page = Number(url.searchParams.get('pageToken'));
+    if (page === 2 && !throttled) {
+      throttled = true;
+      throw Object.assign(Error('quota'), {status:429});
+    }
+    return {
+      publisherModels:Array.from({length:300}, (_,i) => ({name:'publishers/hf-example/models/model-' + (page*300+i)})),
+      nextPageToken:page < 34 ? String(page+1) : undefined,
+    };
+  },async () => {});
+  assert.equal(rows.length,10500);
+  assert.equal(rows.at(-1).id,'model-10499');
+  assert.equal(throttled,true);
+});
