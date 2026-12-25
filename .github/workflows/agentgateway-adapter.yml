@@ -42,7 +42,7 @@ jobs:
           docker build -f Dockerfile.solo -t adapter:release .
           docker run --rm --network none --read-only --entrypoint node adapter:release --check solo.mjs
           docker run --rm --network none --read-only -v "$PWD:/fixtures:ro" --entrypoint node adapter:release --test /fixtures/providers.test.mjs /fixtures/inventory.test.mjs
-      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708
         with:
           aws-region: ap-south-1
           allowed-account-ids: '916521377677'
@@ -52,6 +52,7 @@ jobs:
         name: Publish immutable adapter and verify service baseline
         run: |
           set -euo pipefail
+          test "$(aws sts get-caller-identity --query Account --output text)" = 916521377677
           registry=916521377677.dkr.ecr.ap-south-1.amazonaws.com
           repo=agentgateway-adapter
           tag="$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
@@ -61,9 +62,7 @@ jobs:
           docker push "$registry/$repo:$tag"
           image=$(aws ecr describe-images --repository-name "$repo" --image-ids imageTag="$tag" --query 'imageDetails[0].imageDigest' --output text)
           [[ "$image" =~ ^sha256:[a-f0-9]{64}$ ]]
-          aws ecr wait image-scan-complete --repository-name "$repo" --image-id imageDigest="$image"
-          critical=$(aws ecr describe-image-scan-findings --repository-name "$repo" --image-id imageDigest="$image" --query 'imageScanFindings.findingSeverityCounts.CRITICAL' --output text)
-          [[ "$critical" == None || "$critical" == 0 ]]
+          python3 scripts/agentgateway_scan.py "$image"
           active=$(python3 scripts/agentgateway_adapter.py plan "$CURRENT" "${image#sha256:}")
           echo "active=$active" >> "$GITHUB_OUTPUT"
           echo "digest=${image#sha256:}" >> "$GITHUB_OUTPUT"
@@ -80,7 +79,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708
         with:
           aws-region: ap-south-1
           allowed-account-ids: '916521377677'
@@ -90,4 +89,7 @@ jobs:
         env:
           ACTIVE: ${{ needs.publish.outputs.active }}
           DIGEST: ${{ needs.publish.outputs.digest }}
-        run: python3 scripts/agentgateway_adapter.py "$ACTIVE" "$CURRENT" "$DIGEST"
+        run: |
+          set -euo pipefail
+          test "$(aws sts get-caller-identity --query Account --output text)" = 916521377677
+          python3 scripts/agentgateway_adapter.py "$ACTIVE" "$CURRENT" "$DIGEST"

@@ -18,3 +18,15 @@ class Scope(unittest.TestCase):
         for old, new in [(image+"c"*64, image+"b"*64), (image+"a"*64, "other:latest")]:
             with self.assertRaises(ValueError):
                 revision(active, old, new)
+
+class ImageGate(unittest.TestCase):
+    def test_scan_registration_and_critical_findings(self):
+        from agentgateway_scan import verify
+        records = iter([None, {"imageScanStatus": {"status": "IN_PROGRESS"}},
+                        {"imageScanStatus": {"status": "COMPLETE"}, "imageScanFindings": {}}])
+        verify(lambda: next(records), lambda _: None)
+        for item in [None, {"imageScanStatus": {"status": "FAILED"}},
+                     {"imageScanStatus": {"status": "COMPLETE"},
+                      "imageScanFindings": {"findingSeverityCounts": {"CRITICAL": 1}}}]:
+            with self.assertRaises(SystemExit):
+                verify(lambda: item, lambda _: None)
