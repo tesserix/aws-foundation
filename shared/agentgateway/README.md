@@ -256,3 +256,35 @@ inputs. The client may request only a structured vertex-chat review of one
 inline JPEG, with at most 384 output tokens. Browser, audio and remote URL
 inputs are denied. The Fe3dr ADK uploads a metadata-free thumbnail. Never
 log request bodies or add the client to other product routes.
+
+## Solo console catalog synchronization
+
+Models, Providers and Platform usage display an inventory independent of
+Solo's configured routes. The adapter reads the Mumbai Bedrock foundation
+models and system-defined inference profiles, plus Vertex Model Garden
+publisher models through the existing Google federation. Only India profiles
+are shown as India routes. This discovery never enables a model, creates
+credentials, grants access, or changes the PostgreSQL route store.
+
+Provision the dedicated tesserix-solo-catalog CloudFormation stack from
+solo/inventory.cfn.json in platform account 916521377677, ap-south-1, before
+releasing the matching adapter. Model Garden metadata is collected from
+us-central1 and asia-south1. No prompts or inference traffic are sent by discovery. The ECS role needs list access in Mumbai and read/write access to
+the two inventory objects in the private, versioned S3 bucket. The service
+loads these objects on startup and checks them roughly every 15 minutes.
+Each cloud refreshes independently after six hours. Conditional writes protect
+against overlapping ECS tasks. Missing entries remain visible as “Not in
+latest listing”. Failed refreshes keep the previous timestamp and retry on
+the next check. The bundled catalog covers a cold start without storage.
+
+After rollout, verify the authenticated GET /console/api/inventory response
+has nonempty bedrock.rows and vertex.rows with recent updated timestamps
+(epoch milliseconds). Check the catalog-sync events in the existing gateway
+logs for stale results. Confirm both snapshots survive a task restart and
+the list of callable aliases remains unchanged. A bundled snapshot alone is
+insufficient evidence of a successful sync.
+
+Platform usage reads the existing authenticated Solo log analytics endpoint
+every minute. Its hour, day and week windows cover retained requests only.
+The displayed USD amounts are Solo cost estimates, not invoice reconciliation.
+The direct speech endpoint bypasses Solo request logs and is outside this view.

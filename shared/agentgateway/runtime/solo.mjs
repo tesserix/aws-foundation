@@ -2,6 +2,7 @@
 import { allowChatOrigin } from './cors.mjs';
 import { machine, audit, admin, capacity, guard, validSpeech } from './controls.mjs';
 import { manage, verifiedBrowser } from './management.mjs';
+import { inventory, startSync } from './sync.mjs';
 import { consoleGet, record } from './console.mjs';
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
@@ -90,6 +91,11 @@ export function handler(
           ? 'console-' + req.method
           : 'other';
         if (req.method === 'GET' && !(await verify(req))) return res.writeHead(403).end();
+      }
+      if (!internal && req.method === 'GET' && req.url === '/console/api/inventory') {
+        res.setHeader('content-type', 'application/json');
+        res.setHeader('cache-control', 'private, no-store');
+        return res.end(JSON.stringify(inventory));
       }
       if (
         !internal &&
@@ -270,6 +276,7 @@ export function handler(
   };
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  startSync(accessToken);
   createServer({ requestTimeout: 15000 }, handler(true)).listen(8081, '127.0.0.1');
   createServer({ requestTimeout: 15000 }, handler(false)).listen(8080, '0.0.0.0');
 }
