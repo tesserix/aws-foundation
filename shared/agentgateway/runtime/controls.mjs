@@ -101,6 +101,7 @@ export function guard(body, actor, browser) {
     (!Number.isFinite(temperature) || temperature < 0 || temperature > 2)
   )
     return 400;
+  let photo = false;
   const menu = actor === 'fe3dr-menu-production';
   if (menu && (browser || model !== 'vertex-chat' || body.stream || body.max_tokens > 384 ||
       body.response_format?.type !== 'json_schema' || !Number.isInteger(body.max_tokens) ||
@@ -130,6 +131,23 @@ export function guard(body, actor, browser) {
           messages[0]?.role !== 'system' || m.role !== 'user' || Object.keys(m).length !== 2 ||
           m.content.length !== 2) return 400;
       const [audio, context] = m.content;
+      if (audio?.type === 'image_url') {
+        const url = audio.image_url?.url;
+        const prefix = 'data:image/jpeg;base64,';
+        if (body.response_format?.json_schema?.name !== 'roamie_photo' ||
+            !Number.isInteger(body.max_tokens) || body.max_tokens < 1 ||
+            Object.keys(audio).length !== 2 || typeof url !== 'string' ||
+            Object.keys(audio.image_url).length !== 1 || !url.startsWith(prefix) ||
+            url.length > 1000000 || context?.type !== 'text' || Object.keys(context).length !== 2 ||
+            typeof context.text !== 'string' || !context.text.trim() || context.text.length > 256 ||
+            secrets.test(context.text)) return 400;
+        const data = url.slice(prefix.length);
+        const jpeg = Buffer.from(data, 'base64');
+        if (jpeg.length < 4 || jpeg[0] !== 255 || jpeg[1] !== 216 ||
+            jpeg.at(-2) !== 255 || jpeg.at(-1) !== 217 || jpeg.toString('base64') !== data) return 400;
+        photo = true;
+        continue;
+      }
       const input = audio?.input_audio;
       if (audio?.type !== 'input_audio' || Object.keys(audio).length !== 2 ||
           input?.format !== 'mp3' || Object.keys(input).length !== 2 ||
@@ -152,7 +170,7 @@ export function guard(body, actor, browser) {
     actor === 'roamie-api-production' &&
     (model !== 'vertex-chat' ||
       body.stream ||
-      body.max_tokens > 2048 ||
+      body.max_tokens > (photo ? 4096 : 2048) ||
       body.response_format?.type !== 'json_schema')
   )
     return 403;

@@ -203,3 +203,29 @@ test('Fe3dr kitchen assistant accepts only the structured drafting task', async 
   }
   for(const change of [{max_tokens:500},{stream:true},{response_format:{}},{model:'bedrock-chat'}]) assert.ok(guard({...body,...change},actor,false));
 });
+
+test('only Roamie can send one bounded inline photo for structured translation', async () => {
+  const { guard } = await import('./controls.mjs');
+  const actor = 'roamie-api-production';
+  const url = 'data:image/jpeg;base64,/9j/2Q==';
+  const image = {type:'image_url', image_url:{url}};
+  const context = {type:'text', text:'Source: auto. Target: en.'};
+  const body = {
+    model:'vertex-chat', max_tokens:4096,
+    response_format:{type:'json_schema', json_schema:{name:'roamie_photo'}},
+    messages:[{role:'system', content:'Translate the passage.'},{role:'user',content:[image,context]}],
+  };
+  assert.equal(guard(body, actor, false), undefined);
+  for (const other of ['probe','fe3dr-menu-production','roamie-food']) assert.ok(guard(body,other,false));
+  assert.ok(guard(body,actor,true));
+  assert.ok(guard({...body,max_tokens:4097},actor,false));
+  assert.ok(guard({...body,response_format:{type:'json_schema'}},actor,false));
+  for (const invalid of ['https://example.org/a.jpg',url+'=',url.replace('/9j/2Q==','YWJjZA=='),
+    url.replace('jpeg','png'),url+'A'.repeat(1000000)]) {
+    image.image_url.url = invalid;
+    assert.ok(guard(body,actor,false));
+  }
+  image.image_url.url = url;
+  body.messages[1].content = [image,image];
+  assert.ok(guard(body,actor,false));
+});
