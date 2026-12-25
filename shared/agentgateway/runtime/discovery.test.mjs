@@ -77,3 +77,15 @@ test('a concurrent snapshot winner is never overwritten with an unconditional re
   assert.equal(result.stale,true);
   assert.equal(result.rows[0].id,'first');
 });
+
+test('Model Garden uses the publisher wildcard and combines the catalog with Mumbai metadata', async () => {
+  const hosts = [];
+  const rows = await discoverVertex(async url => {
+    assert.equal(url.pathname,'/v1beta1/publishers/*/models');
+    hosts.push(url.hostname);
+    const id = url.hostname.startsWith('asia-south1-') ? 'regional' : 'garden';
+    return {publisherModels:[{name:'publishers/google/models/' + id},{name:'publishers/example/models/shared'}]};
+  });
+  assert.deepEqual(hosts.sort(),['asia-south1-aiplatform.googleapis.com','us-central1-aiplatform.googleapis.com']);
+  assert.deepEqual(rows.map(row=>row.id).sort(),['garden','regional','shared']);
+});
