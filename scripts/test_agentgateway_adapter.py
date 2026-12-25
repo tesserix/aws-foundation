@@ -30,3 +30,12 @@ class ImageGate(unittest.TestCase):
                       "imageScanFindings": {"findingSeverityCounts": {"CRITICAL": 1}}}]:
             with self.assertRaises(SystemExit):
                 verify(lambda: item, lambda _: None)
+
+class Registration(unittest.TestCase):
+    def test_registration_uses_writable_fields_only_and_preserves_settings(self):
+        from agentgateway_adapter import writable
+        template = {"networkMode": "", "containerDefinitions": [{"name": "", "essential": True, "portMappings": [{}], "command": [""]}]}
+        task = {"networkMode":"awsvpc","newMetadata":"ignore","containerDefinitions":[
+            {"name":"solo","essential":True,"portMappings":[],"command":["-c","private"],"runtimeId":"omit"}]}
+        self.assertEqual(writable(task,template),{"networkMode":"awsvpc","containerDefinitions":[
+            {"name":"solo","essential":True,"command":["-c","private"]}]})

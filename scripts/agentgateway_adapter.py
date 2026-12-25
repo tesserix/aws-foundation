@@ -4,6 +4,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 
 NAME = "agentgateway-mumbai"
 PREFIX = "916521377677.dkr.ecr.ap-south-1.amazonaws.com/agentgateway-adapter@sha256:"
@@ -26,14 +27,32 @@ def revision(task, old, new):
     return output
 
 
+def writable(task, template):
+    # The runner may expose newer describe-only metadata. Keep the registration
+    # inputs, preserving maps such as logs, secret references and environment.
+    result = {key: value for key, value in task.items() if key in template}
+    fields = template["containerDefinitions"][0]
+    result["containerDefinitions"] = [
+        {key: value for key, value in container.items() if key in fields and value != []}
+        for container in task["containerDefinitions"]
+    ]
+    return result
+
+
 def ecs(*args, payload=None):
     command = ["aws", "ecs", *args, "--region", "ap-south-1", "--output", "json"]
     if payload:
-        command.extend(["--cli-input-json", "file:///dev/stdin"])
-    result = subprocess.run(command, capture_output=True, input=json.dumps(payload).encode() if payload else None)
+        with tempfile.NamedTemporaryFile(mode="w") as handle:
+            json.dump(payload, handle)
+            handle.flush()
+            command.extend(["--cli-input-json", "file://" + handle.name])
+            result = subprocess.run(command, capture_output=True)
+    else:
+        result = subprocess.run(command, capture_output=True)
     if result.returncode:
         code = re.search(rb"An error occurred \(([A-Za-z]+)\)", result.stderr)
-        raise SystemExit(args[0] + " failed " + (code.group(1).decode() if code else ""))
+        fields = re.findall(rb'(?:parameter |input: "|parameter in input: ")([a-zA-Z][a-zA-Z0-9.\[\]]{0,80})', result.stderr)
+        raise SystemExit(args[0] + " failed " + (code.group(1).decode() if code else "") + " fields " + str(fields[:6]))
     return json.loads(result.stdout or b"{}")
 
 
@@ -53,6 +72,9 @@ if __name__ == "__main__":
         raise SystemExit("Unexpected service")
     task = ecs("describe-task-definition", "--task-definition", active)["taskDefinition"]
     proposal = revision(task, PREFIX + expected, PREFIX + digest)
+    template = ecs("register-task-definition", "--generate-cli-skeleton", "input")
+    proposal = writable(proposal, template)
+    ecs("register-task-definition", "--generate-cli-skeleton", "output", payload=proposal)
     if action == "plan":
         print(active)
     elif action == active:
