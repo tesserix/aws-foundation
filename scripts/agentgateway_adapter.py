@@ -4,7 +4,6 @@ import json
 import re
 import subprocess
 import sys
-import tempfile
 
 NAME = "agentgateway-mumbai"
 PREFIX = "916521377677.dkr.ecr.ap-south-1.amazonaws.com/agentgateway-adapter@sha256:"
@@ -39,20 +38,19 @@ def writable(task, template):
     return result
 
 
-def ecs(*args, payload=None):
-    command = ["aws", "ecs", *args, "--region", "ap-south-1", "--output", "json"]
-    if payload:
-        with tempfile.NamedTemporaryFile(mode="w") as handle:
-            json.dump(payload, handle)
-            handle.flush()
-            command.extend(["--cli-input-json", "file://" + handle.name])
-            result = subprocess.run(command, capture_output=True)
-    else:
-        result = subprocess.run(command, capture_output=True)
+def validate_request(client, payload, validate):
+    shape = client.meta.service_model.operation_model("RegisterTaskDefinition").input_shape
+    try:
+        validate(payload, shape)
+    except Exception:
+        raise SystemExit("Invalid task registration request") from None
+
+
+def ecs(*args):
+    result = subprocess.run(["aws", "ecs", *args, "--region", "ap-south-1", "--output", "json"],
+                            capture_output=True)
     if result.returncode:
-        code = re.search(rb"An error occurred \(([A-Za-z]+)\)", result.stderr)
-        fields = re.findall(rb'(?:parameter |input: "|parameter in input: ")([a-zA-Z][a-zA-Z0-9.\[\]]{0,80})', result.stderr)
-        raise SystemExit(args[0] + " failed " + (code.group(1).decode() if code else "") + " fields " + str(fields[:6]))
+        raise SystemExit(args[0] + " failed")
     return json.loads(result.stdout or b"{}")
 
 
@@ -74,11 +72,18 @@ if __name__ == "__main__":
     proposal = revision(task, PREFIX + expected, PREFIX + digest)
     template = ecs("register-task-definition", "--generate-cli-skeleton", "input")
     proposal = writable(proposal, template)
-    ecs("register-task-definition", "--generate-cli-skeleton", "output", payload=proposal)
+    import boto3
+    from botocore.validate import validate_parameters
+    from botocore.exceptions import ClientError
+    client = boto3.client("ecs", region_name="ap-south-1")
+    validate_request(client, proposal, validate_parameters)
     if action == "plan":
         print(active)
     elif action == active:
-        new = ecs("register-task-definition", payload=proposal)["taskDefinition"]["taskDefinitionArn"]
+        try:
+            new = client.register_task_definition(**proposal)["taskDefinition"]["taskDefinitionArn"]
+        except ClientError as exc:
+            raise SystemExit("Registration failed: " + exc.response["Error"]["Code"]) from None
         if current() != active:
             raise SystemExit("Concurrent change, re-plan")
         ecs("update-service", "--cluster", NAME, "--service", NAME, "--task-definition", new)

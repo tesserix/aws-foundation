@@ -39,3 +39,14 @@ class Registration(unittest.TestCase):
             {"name":"solo","essential":True,"portMappings":[],"command":["-c","private"],"runtimeId":"omit"}]}
         self.assertEqual(writable(task,template),{"networkMode":"awsvpc","containerDefinitions":[
             {"name":"solo","essential":True,"command":["-c","private"]}]})
+
+class SdkValidation(unittest.TestCase):
+    def test_validate_exact_request_without_generating_gpu_output(self):
+        from agentgateway_adapter import validate_request
+        from unittest.mock import Mock
+        validator = Mock()
+        client = Mock()
+        payload = {"family": "agentgateway-mumbai", "containerDefinitions": [{"name":"adapter"}]}
+        validate_request(client, payload, validator)
+        validator.assert_called_once_with(payload, client.meta.service_model.operation_model.return_value.input_shape)
+        client.register_task_definition.assert_not_called()
