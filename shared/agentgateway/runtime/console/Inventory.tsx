@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { requestJson } from '@/api/base';
 import bedrock from './bedrock.json';
@@ -23,27 +23,30 @@ export default function Inventory({ routes }: { routes: Route[] }) {
   });
   const aws = data?.bedrock?.rows ?? bedrock;
   const google = data?.vertex?.rows ?? vertex;
-  const catalog = [
+  const catalog = useMemo(() => [
     ...aws.map(row => ({ ...row, cloud: 'Bedrock' })),
     ...google.map(row => ({ ...row, cloud: 'Vertex AI' })),
-  ];
+  ], [aws,google]);
   const [query, setQuery] = useState('');
   const [cloud, setCloud] = useState('');
   const [publisher, setPublisher] = useState('');
-  const publishers = [...new Set(catalog.filter(row => !cloud || row.cloud === cloud).map(row => row.publisher))].sort();
+  const publishers = useMemo(() => [...new Set(catalog.filter(row => !cloud || row.cloud === cloud).map(row => row.publisher))].sort(), [catalog,cloud]);
   const [task, setTask] = useState('');
   const [mode, setMode] = useState('');
   const [limit, setLimit] = useState(20);
-  const rows = catalog.map(row => {
+  const indexed = useMemo(() => catalog.map(row => {
     const match = routes.find(route => row.cloud === 'Bedrock'
       ? route.region === 'ap-south-1' && (route.model === row.id || route.model === 'in.' + row.id)
       : route.region === 'asia-south1' && route.model === row.publisher + '/' + row.id);
-    return { ...row, alias: match?.name };
-  }).filter(row => (!cloud || row.cloud === cloud) &&
+    const search = [row.cloud,row.id,match?.name,row.publisher,row.status,row.stage,...row.actions].join(' ').toLowerCase();
+    return { ...row, alias: match?.name, search };
+  }), [catalog,routes]);
+  const term = query.trim().toLowerCase();
+  const rows = indexed.filter(row => (!cloud || row.cloud === cloud) &&
     (!publisher || row.publisher === publisher) &&
     (!task || tasks[task as keyof typeof tasks].includes(row.id)) &&
     (!mode || (mode === 'configured' ? row.alias : !row.alias)) &&
-    [row.cloud,row.id,row.alias,row.publisher,row.status,row.stage,...row.actions].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+    row.search.includes(term));
   return <section className="inventory" aria-label="Provider catalog">
     <p>Amazon Bedrock ({aws.length}) · {freshness(data?.bedrock)}<br />
       Google Vertex AI ({google.length}) · {freshness(data?.vertex)}</p>

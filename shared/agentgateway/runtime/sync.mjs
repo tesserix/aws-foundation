@@ -26,7 +26,7 @@ async function aws(service, path, query, headers = {}, body) {
 async function json(response) {
   if (!response.ok) {
     await response.body?.cancel();
-    throw Error('Discovery HTTP ' + response.status);
+    throw Object.assign(Error('Discovery HTTP ' + response.status), {status:response.status});
   }
   return response.json();
 }
@@ -58,7 +58,7 @@ export function startSync(token) {
     bedrock: () => discoverBedrock(async (path,query) => json(await aws('bedrock',path,query))),
     vertex: () => discoverVertex(async url => json(await fetch(url,{
       headers:{authorization:'Bearer ' + await token()},
-      redirect:'error',signal:AbortSignal.timeout(20000),
+      redirect:'error',signal:AbortSignal.timeout(45000),
     }))),
   };
   for (const [cloud,discover] of Object.entries(sources)) {
