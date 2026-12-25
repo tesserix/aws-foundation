@@ -1,4 +1,5 @@
 // Public model metadata only. These rows never enter the routing configuration.
+const maxRows = 50000;
 export const interval = 6 * 60 * 60 * 1000;
 
 async function pages(fetchPage, key) {
@@ -6,11 +7,11 @@ async function pages(fetchPage, key) {
   const seen = new Set();
   let token;
   do {
-    const page = await fetchPage(token);
+    const page = await fetchPage(token, seen.size + 1);
     if (!Array.isArray(page[key])) throw Error('Invalid catalog response');
     rows.push(...page[key]);
     token = page.nextPageToken ?? page.nextToken;
-    if (seen.has(token) || seen.size >= 100 || rows.length > 10000) throw Error('Invalid pagination');
+    if (seen.has(token) || seen.size >= 250 || rows.length > maxRows) throw Error('Invalid pagination');
     seen.add(token);
   } while (token);
   return rows;
@@ -25,14 +26,34 @@ const actions = {
   createApplication:'Create application',
 };
 
-export async function discoverVertex(get) {
+export async function discoverVertex(get, pause = ms => new Promise(resolve => setTimeout(resolve, ms))) {
   // Only public publisher metadata goes to Model Garden. Inference stays on its existing routes.
-  const list = region => pages(token => {
+  const list = region => pages(async (token, page) => {
     const url = new URL('https://' + region + '-aiplatform.googleapis.com/v1beta1/publishers/*/models');
-    url.searchParams.set('view','PUBLISHER_MODEL_VIEW_FULL');
-    url.searchParams.set('pageSize','100');
+    url.searchParams.set('view','PUBLISHER_MODEL_VIEW_BASIC');
+    url.searchParams.set('pageSize','300');
+    url.searchParams.set('fields','nextPageToken,publisherModels(name,launchStage,supportedActions)');
     if (token) url.searchParams.set('pageToken',token);
-    return get(url);
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const result = await get(url);
+        // Retain action labels only, not the provider's deployment templates and links.
+        return {
+          nextPageToken: result.nextPageToken,
+          publisherModels: result.publisherModels.map(({name,launchStage,supportedActions}) => ({
+            name,launchStage,labels:Object.keys(actions).filter(key => supportedActions?.[key]),
+          })),
+        };
+      } catch (error) {
+        const retry = error.status === 429 || error.status >= 500 ||
+          error.name === 'TimeoutError' || (error instanceof TypeError && error.cause);
+        if (!retry || attempt >= 3) {
+          console.warn(JSON.stringify({operation:'publisher-page-failed',region,page,status:error.status ?? null}));
+          throw error;
+        }
+        await pause(2000 * 2 ** attempt + Math.random() * 1000);
+      }
+    }
   }, 'publisherModels');
   const models = (await Promise.all(['us-central1','asia-south1'].map(list))).flat();
   const grouped = new Map();
@@ -42,8 +63,8 @@ export async function discoverVertex(get) {
     const [,publisher,id] = match;
     const key = publisher + '/' + id;
     const row = grouped.get(key) ?? {id,publisher,stage:model.launchStage || 'Unspecified',actions:[]};
-    for (const [key,label] of Object.entries(actions)) {
-      if (model.supportedActions?.[key] && !row.actions.includes(label)) row.actions.push(label);
+    for (const action of model.labels) {
+      if (!row.actions.includes(actions[action])) row.actions.push(actions[action]);
     }
     row.status = row.actions.includes('Request access') ? 'Request access option'
       : row.actions.includes('Deploy') ? 'Deployment option' : 'Catalog only';
@@ -76,7 +97,7 @@ export async function discoverBedrock(get) {
 }
 
 function validate(rows) {
-  if (!Array.isArray(rows) || !rows.length || rows.length > 10000) throw Error('Invalid catalog size');
+  if (!Array.isArray(rows) || !rows.length || rows.length > maxRows) throw Error('Invalid catalog size');
   return rows.map(({id,publisher,status,stage,actions}) => {
     if (!Array.isArray(actions) || actions.length > 50 ||
         ![id,publisher,status,stage,...actions].every(s => typeof s === 'string' &&
