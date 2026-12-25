@@ -46,3 +46,18 @@ adapt('src/components/Shell.tsx', [
     '<div className="topbar-controls"><a href="https://aregistry.tesserix.app/">Registry</a>',
   ],
 ]);
+
+// Keep native shared-provider editing separate from inline model connections.
+adapt('src/pages/Providers.tsx', [
+  ['export function ProvidersPage()', "import { connections } from '../connections.mjs';\nexport function ProvidersPage()"],
+  ['const resources = providerQuery.data?.resources;', 'const connectionsInUse = connections((modelQuery.data?.resources ?? []).map(row => row.value));\n const resources = providerQuery.data?.resources;'],
+  ['{saveError && !activeEditing ?', `{!isLoading && !error && connectionsInUse.length > 0 && (
+    <Panel>
+      <h2>Model connections</h2>
+      <p>These models use platform credentials configured on their routes.</p>
+      {connectionsInUse.map(([name, count]) => <p key={name}><strong>{name}</strong> · {count} {count === 1 ? 'route' : 'routes'}</p>)}
+    </Panel>
+  )}
+  {saveError && !activeEditing ?`],
+  ['No shared providers configured', 'No separate shared provider records'],
+]);
