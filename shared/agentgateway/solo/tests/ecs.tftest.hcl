@@ -287,3 +287,15 @@ run "bounded_audit_alerts" {
     error_message = "Authentication, throttling and server failures need alarms that tolerate scheduled shutdown."
   }
 }
+
+run "camera_profiles_only_in_india" {
+  command = plan
+  assert {
+    condition = length(local.camera_profiles) == 2 && alltrue([
+      for statement in local.camera_permissions :
+      statement.Condition.StringEquals["aws:RequestedRegion"] == "ap-south-1" &&
+      alltrue([for arn in statement.Resource : can(regex("^arn:aws:bedrock:ap-south-[12]:", arn))])
+    ])
+    error_message = "Camera failover must stay on the two India profiles."
+  }
+}

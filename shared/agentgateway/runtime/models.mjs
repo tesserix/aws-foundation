@@ -12,3 +12,9 @@ export function pricing(provider, model) {
   const match = models.find((m) => m.region === region && m.model === model);
   return { region, usdPerMillion: match ? { input: match.input, output: match.output } : null };
 }
+
+// Never include these in aliases or in console-editable provider models.
+export const cameraProfiles = Object.freeze({
+  'roamie-india-claude': 'in.anthropic.claude-haiku-4-5-20251001-v1:0',
+  'roamie-india-openai': 'in.openai.gpt-5.6-terra',
+});

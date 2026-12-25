@@ -1,0 +1,22 @@
+{
+  "Translation": ["translate-llm", "translategemma", "text-translation", "gemini-3.5-live-translate-preview", "gemini-3.5-flash-lite", "gemini-3.5-flash", "openai.gpt-5.6-terra", "anthropic.claude-haiku-4-5-20251001-v1:0", "anthropic.claude-sonnet-5-6"],
+  "Document processing": ["pretrained-ocr", "mistral-ocr-2505", "deepseek-ocr", "deepseek-ocr-2", "layoutlm-document-qa", "gemini-3.5-flash"],
+  "Image understanding": ["gemini-3.5-flash-lite", "gemini-3.5-flash", "paligemma", "openai.gpt-5.6-terra", "anthropic.claude-sonnet-5-6"],
+  "Text generation": ["gemini-3.5-flash-lite", "gemini-3.5-flash", "anthropic.claude-sonnet-5-6", "openai.gpt-6.3-astra", "openai.gpt-oss-120b-1:0"],
+  "Text embeddings": ["text-multilingual-embedding-002", "gemini-embedding-001", "gemini-embedding-2", "embeddinggemma"],
+  "Object detection": ["object-detector", "automl-vision-image-object-detection"],
+  "Text classification": ["language-v1-classify-text-v1", "bert-base"],
+  "Entity extraction": ["language-v1-analyze-entity-sentiment", "gemini-3.5-flash"],
+  "Image generation": ["gemini-3.1-flash-image", "gemini-3-pro-image", "stable-diffusion-xl-base"],
+  "Image classification": ["imageclassification-proprietary-vit", "automl-vision-image-classification"],
+  "Image segmentation": ["segment-anything", "sam3"],
+  "Tabular classification": ["tab-net", "automl-e2e"],
+  "Radiology": ["cxr-foundation", "medgemma", "medsiglip"],
+  "Health & Life Sciences": ["medgemma", "medgemma2", "medasr", "medsiglip", "embeddinggemma-biomed", "microsoft-biomedclip"],
+  "Video classification": ["gemini-3.5-flash", "imagebind"],
+  "Open vocabulary detection": ["owlvit-base-patch32"],
+  "Open vocabulary segmentation": ["sam3"],
+  "Multimodal generation": ["gemini-3.1-flash-image", "gemini-3-pro-image"],
+  "Video generation": ["veo-3.1-generate-001", "veo-3.1-fast-generate-001"],
+  "Pathology": ["path-foundation", "medgemma"]
+}

@@ -152,3 +152,16 @@
     padding: 16px;
   }
 }
+
+.platform .inventory .health { flex-wrap: wrap; }
+.platform .inventory h3 { overflow-wrap: anywhere; }
+.platform .inventory select, .platform .inventory input, .platform .inventory button {
+  width: auto;
+  max-width: 100%;
+  padding: 8px 12px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.platform summary { cursor: pointer; font-weight: 600; margin: 18px 0; }

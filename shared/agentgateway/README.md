@@ -42,7 +42,7 @@ The shared browser client has its own rate bucket. The private load balancer
 probe remains /ready. Configuration, logs and debug APIs are not published.
 
 * `bedrock-chat` uses an explicit on-demand foundation model in `ap-south-1`.
-  No global, cross-region or inference-profile ARN is permitted.
+  General clients use single-region models only. Roamie camera failover has a narrow exception for two India-only profiles (Claude Haiku 4.5 and GPT-5.6 Terra). The Roamie API must require India v1 consent before using either schema. The gateway issues requests in Mumbai and processing can also occur in Hyderabad. No global profiles. Verify destination regions, support for structured image input, pricing, access and quotas before enabling this feature. Missing usage or rates mean unknown cost.
 * `vertex-chat` uses the regional OpenAI-compatible Gemini endpoint in
   `asia-south1`. The local adapter forwards only provider authorization.
 * Each replica allows 60 requests and 50,000 tokens per minute per client.
