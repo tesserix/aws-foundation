@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        stack: [org, shared/platform, shared/agentgateway, shared/agentgateway/solo, shared/agentgateway/delivery, shared/agentgateway/bootstrap, shared/agentgateway/gcp, shared/agentgateway/dns, modules/agentgateway-consumer]
+        stack: [org, shared/platform, shared/agentgateway, shared/agentgateway/solo, shared/agentgateway/delivery, shared/agentgateway/india, shared/agentgateway/bootstrap, shared/agentgateway/gcp, shared/agentgateway/dns, modules/agentgateway-consumer]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
