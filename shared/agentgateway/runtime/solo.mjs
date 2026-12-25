@@ -12,11 +12,11 @@ import { pathToFileURL } from 'node:url';
 import { defaultProvider } from '@aws-sdk/credential-provider-node';
 import { createFederatedAuth, proxyVertex, validateRequest } from './vertex.mjs';
 
-import { aliases, vertexModels, pricing } from './models.mjs';
+import { aliases, vertexModels, pricing, agentRoute } from './models.mjs';
 
 let auth;
 const upstream = 'http://127.0.0.1:4000/v1/chat/completions';
-const chat = { models: aliases, maxTokens: 4096 };
+const chat = { models: [...aliases, 'auto'], maxTokens: 4096 };
 const vertex = {
   models: vertexModels,
   maxTokens: 4096,
@@ -208,6 +208,10 @@ export function handler(
         });
       } else {
         const body = validateRequest(event, chat);
+        if (body.model === 'auto') {
+          body.model = agentRoute(body);
+          eventLog.routing = 'auto';
+        }
         eventLog.model = body.model;
         const blocked = guard(body, eventLog.actor, browser);
         if (blocked) {

@@ -275,3 +275,17 @@ Platform usage reads the existing authenticated Solo log analytics endpoint
 every minute. Its hour, day and week windows cover retained requests only.
 Provider invoices may differ from Solo's estimates. The direct speech
 endpoint bypasses Solo request logs and is outside this view.
+
+## Cost-aware requests
+
+Send `"model": "auto"` to the existing authenticated chat endpoint with an
+explicit output limit. A single non-streaming user message of up to 2,048
+UTF-8 bytes requesting at most 512 output tokens uses bedrock-gemma-4b.
+Other ordinary text uses bedrock-chat. Structured and multimodal requests
+start on vertex-chat and still pass the existing client, schema, and camera
+rules. Speech and explicit model choices retain their existing routes.
+
+These are static routing rules based on the reviewed rates and supported
+formats. They do not measure prompt complexity or impose a spending cap.
+The gateway makes no paid classification request and does not retry another
+model after an error. The analytics view reports the actual selected alias.

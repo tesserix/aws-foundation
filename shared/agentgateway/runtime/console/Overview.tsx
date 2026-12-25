@@ -128,6 +128,10 @@ export function Overview() {
         <h2>Access and limits</h2>
         <article className="limits">
           <strong>POST /v1/chat/completions</strong>
+          <p>Agents can set <code>model</code> to <code>auto</code> for a single
+            request to Gemma 3 4B for short prompts, GPT-OSS 20B for general text,
+            or Vertex AI for supported structured and multimedia requests.
+            Client restrictions still apply.</p>
           <p>
             Machine clients need a Cognito access token with the agentgateway/invoke scope. The
             playground uses your Google session.
