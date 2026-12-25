@@ -1,3 +1,4 @@
+import { Usage } from './Usage';
 import { lazy, Suspense, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Activity } from 'lucide-react';
@@ -48,6 +49,7 @@ export function Overview() {
           <summary>Browse Bedrock and Vertex AI models</summary>
           {browse && <Suspense fallback={<p>Loading catalog…</p>}><Inventory routes={data.routes} /></Suspense>}
         </details>
+        <Usage routes={data.routes} />
         <h2>Compare model costs</h2>
         <p>
           Estimated USD per request at standard Mumbai text rates. Actual billing depends on usage,
