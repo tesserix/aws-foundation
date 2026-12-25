@@ -266,8 +266,10 @@ publisher models through the existing Google federation. Only India profiles
 are shown as India routes. This discovery never enables a model, creates
 credentials, grants access, or changes the PostgreSQL route store.
 
-Apply the reviewed Solo Terraform resources before releasing the matching
-adapter. The ECS role needs list access in Mumbai and read/write access to
+Provision the dedicated tesserix-solo-catalog CloudFormation stack from
+solo/inventory.cfn.json in platform account 916521377677, ap-south-1, before
+releasing the matching adapter. Model Garden metadata is collected from
+us-central1 and asia-south1. No prompts or inference traffic are sent by discovery. The ECS role needs list access in Mumbai and read/write access to
 the two inventory objects in the private, versioned S3 bucket. The service
 loads these objects on startup and checks them roughly every 15 minutes.
 Each cloud refreshes independently after six hours. Conditional writes protect
@@ -281,3 +283,8 @@ has nonempty bedrock.rows and vertex.rows with recent updated timestamps
 logs for stale results. Confirm both snapshots survive a task restart and
 the list of callable aliases remains unchanged. A bundled snapshot alone is
 insufficient evidence of a successful sync.
+
+Platform usage reads the existing authenticated Solo log analytics endpoint
+every minute. Its hour, day and week windows cover retained requests only.
+The displayed USD amounts are Solo cost estimates, not invoice reconciliation.
+The direct speech endpoint bypasses Solo request logs and is outside this view.

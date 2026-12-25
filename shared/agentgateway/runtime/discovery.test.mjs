@@ -8,6 +8,7 @@ test('Vertex follows every page, groups versions by publisher and drops private 
     {publisherModels:[{name:'publishers/google/models/test@002',supportedActions:{deploy:{}}},{name:'publishers/other/models/test'}]},
   ];
   const rows = await discoverVertex(async url => {
+    if (url.hostname.startsWith('asia-south1-')) return {publisherModels:[]};
     if (pages.length === 1) assert.equal(url.searchParams.get('pageToken'), 'a+b');
     return pages.shift();
   });

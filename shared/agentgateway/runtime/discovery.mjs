@@ -26,13 +26,15 @@ const actions = {
 };
 
 export async function discoverVertex(get) {
-  const models = await pages(token => {
-    const url = new URL('https://aiplatform.googleapis.com/v1beta1/publishers/-/models');
+  // Only public publisher metadata goes to Model Garden. Inference stays on its existing routes.
+  const list = region => pages(token => {
+    const url = new URL('https://' + region + '-aiplatform.googleapis.com/v1beta1/publishers/*/models');
     url.searchParams.set('view','PUBLISHER_MODEL_VIEW_FULL');
     url.searchParams.set('pageSize','100');
     if (token) url.searchParams.set('pageToken',token);
     return get(url);
   }, 'publisherModels');
+  const models = (await Promise.all(['us-central1','asia-south1'].map(list))).flat();
   const grouped = new Map();
   for (const model of models) {
     const match = /^publishers\/([^/]+)\/models\/([^/@]+)(?:@[^/]+)?$/.exec(model.name);
