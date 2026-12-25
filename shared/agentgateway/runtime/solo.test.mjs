@@ -142,8 +142,7 @@ test('only authenticated same-origin requests reach editable gateway resources',
     });
   assert.equal((await fetch(base + 'inventory')).status, 403);
   const inventory = await fetch(base + 'inventory', {headers:{'x-amzn-oidc-data':'signed'}});
-  assert.equal(inventory.status, 200);
-  assert.deepEqual(await inventory.json(), {});
+  assert.equal(inventory.status, 405);
   assert.equal(calls.length, 0);
   const resource = 'config/resources/llm.model';
   assert.equal((await put(resource, 'invalid')).status, 403);
@@ -314,4 +313,25 @@ test('India fallback requires Roamie camera scope and a consent-versioned schema
   }
   assert.equal((await send('roamie_photo_global')).status,400);
   assert.deepEqual(calls,['roamie-india-claude','roamie-india-openai']);
+});
+
+test('only an explicit same-origin admin POST fetches a live catalog, without caching', async t => {
+  let calls = 0;
+  const server = createServer(createHandler(false, assert.fail, undefined,
+    async req => req.headers['x-amzn-oidc-data'] === 'signed', undefined, () => {},
+    async () => { calls++; return {bedrock:{rows:[{id:'live'}]}}; }));
+  await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
+  t.after(() => server.close());
+  const url = 'http://127.0.0.1:' + server.address().port + '/console/api/inventory';
+  const post = (origin = 'https://agentgateway.tesserix.app', identity = 'signed') =>
+    fetch(url,{method:'POST',headers:{origin,'x-amzn-oidc-data':identity}});
+  assert.equal((await post('https://other.example')).status,403);
+  assert.equal((await post(undefined,'invalid')).status,403);
+  assert.equal(calls,0);
+  const response = await post();
+  assert.equal(response.status,200);
+  assert.match(response.headers.get('cache-control'),/no-store/);
+  assert.deepEqual(await response.json(),{bedrock:{rows:[{id:'live'}]}});
+  assert.equal((await post()).status,429);
+  assert.equal(calls,1);
 });
