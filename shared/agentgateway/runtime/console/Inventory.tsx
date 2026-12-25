@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import bedrock from './bedrock.json';
+import tasks from './tasks.json';
 import vertex from './vertex.json';
 
 type Route = { name: string; model: string; region: string };
@@ -11,6 +12,7 @@ const catalog = [
 export default function Inventory({ routes }: { routes: Route[] }) {
   const [query, setQuery] = useState('');
   const [cloud, setCloud] = useState('');
+  const [task, setTask] = useState('');
   const [mode, setMode] = useState('');
   const [limit, setLimit] = useState(20);
   const rows = catalog.map(row => {
@@ -19,6 +21,7 @@ export default function Inventory({ routes }: { routes: Route[] }) {
       : route.region === 'asia-south1' && route.model === row.publisher + '/' + row.id);
     return { ...row, alias: match?.name };
   }).filter(row => (!cloud || row.cloud === cloud) &&
+    (!task || tasks[task as keyof typeof tasks].includes(row.id)) &&
     (!mode || (mode === 'configured' ? row.alias : !row.alias)) &&
     [row.id,row.alias,row.publisher,row.status,row.stage,...row.actions].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   return <section className="inventory" aria-label="Provider catalog">
@@ -29,10 +32,17 @@ export default function Inventory({ routes }: { routes: Route[] }) {
       <select aria-label="Cloud" value={cloud} onChange={e => { setCloud(e.target.value); setLimit(20); }}>
         <option value="">Both clouds</option><option>Bedrock</option><option>Vertex AI</option>
       </select>
+      <select aria-label="Task" value={task} onChange={e => { setTask(e.target.value); setLimit(20); }}>
+        <option value="">All tasks</option>
+        {Object.keys(tasks).map(label => <option key={label}>{label}</option>)}
+      </select>
       <select aria-label="Route status" value={mode} onChange={e => { setMode(e.target.value); setLimit(20); }}>
         <option value="">All models</option><option value="configured">Configured</option><option value="missing">No route</option>
       </select>
     </div>
+    {task && <p>Suggested candidates for evaluation. Task filters do not grant access or confirm suitability.</p>}
+    {['Radiology','Health & Life Sciences','Pathology'].includes(task) &&
+      <p>Research candidates only. Clinical use requires a separate privacy and safety review.</p>}
     <p role="status">{rows.length} matching models</p>
     <div className="routes">{rows.slice(0, limit).map(row =>
       <article key={row.cloud + row.publisher + row.id}>
