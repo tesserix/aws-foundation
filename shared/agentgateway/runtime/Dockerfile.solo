@@ -17,7 +17,7 @@ WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=ui /src/ui/dist ./dist
 COPY console/bedrock.json console/vertex.json ./console/
-COPY --chmod=644 discovery.mjs sync.mjs vertex.mjs controls.mjs cors.mjs solo.mjs console.mjs management.mjs models.mjs models.json ./
+COPY --chmod=644 catalog.mjs discovery.mjs sync.mjs vertex.mjs controls.mjs cors.mjs solo.mjs console.mjs management.mjs models.mjs models.json ./
 USER node
 RUN node --input-type=module -e "await import('./solo.mjs')"
 ENTRYPOINT ["node","solo.mjs"]
