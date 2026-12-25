@@ -286,3 +286,27 @@ test('Roamie routes dense camera pages through the same metered gateway, without
   assert.equal(events[2].estimatedUsd,undefined);
   assert.doesNotMatch(JSON.stringify(events), /private answer|base64|Target:|synthetic/);
 });
+
+test('India fallback requires Roamie camera scope and a consent-versioned schema', async (t) => {
+  const calls = [];
+  const server = createServer(createHandler(false, async (url, options) => {
+    calls.push(JSON.parse(options.body).model);
+    return Response.json({choices:[]});
+  }, undefined, undefined, async bearer => bearer === 'Bearer product' ? 'roamie-api-production' : 'probe', () => {}));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const send = (name,token='product',model='vertex-chat') => fetch('http://127.0.0.1:' + server.address().port + '/v1/chat/completions',{
+    method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
+    body:JSON.stringify({model,max_tokens:4096,response_format:{type:'json_schema',json_schema:{name,schema:{type:'object'}}},
+      messages:[{role:'system',content:'Translate.'},{role:'user',content:[
+        {type:'image_url',image_url:{url:'data:image/jpeg;base64,/9j/2Q=='}},{type:'text',text:'Source: auto. Target: en.'}]}]})
+  });
+  for (const provider of ['claude','openai']) {
+    const name = 'roamie_photo_in_v1_' + provider;
+    assert.equal((await send(name,'other')).status,400);
+    assert.equal((await send(name,'product','roamie-india-'+provider)).status,400);
+    assert.equal((await send(name)).status,200);
+  }
+  assert.equal((await send('roamie_photo_global')).status,400);
+  assert.deepEqual(calls,['roamie-india-claude','roamie-india-openai']);
+});

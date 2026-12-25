@@ -45,7 +45,8 @@ async function* meter(source, event) {
     if (![input, output].every(n => Number.isSafeInteger(n) && n >= 0)) return;
     event.inputTokens = input;
     event.outputTokens = output;
-    const rate = pricing('openai', model).usdPerMillion;
+    const provider = event.model.startsWith('roamie-india-') ? 'bedrock' : 'openai';
+    const rate = pricing(provider, model).usdPerMillion;
     if (rate) event.estimatedUsd = (input * rate.input + output * rate.output) / 1e6;
   } catch {
     // Missing usage must not fail delivery or be recorded as zero cost.
@@ -219,10 +220,14 @@ export function handler(
         if (eventLog.actor === 'roamie-api-production' &&
             body.messages[1]?.content?.[0]?.type === 'image_url') {
           eventLog.operation = 'camera';
-          if (format.json_schema.name === 'roamie_photo_dense') {
-            body.model = 'vertex-flash';
-            eventLog.model = body.model;
-          }
+          const cameraRoutes = {
+            roamie_photo:'vertex-chat',
+            roamie_photo_dense:'vertex-flash',
+            roamie_photo_in_v1_claude:'roamie-india-claude',
+            roamie_photo_in_v1_openai:'roamie-india-openai',
+          };
+          body.model = cameraRoutes[format.json_schema.name];
+          eventLog.model = body.model;
         }
         response = await send(upstream, {
           method: 'POST',

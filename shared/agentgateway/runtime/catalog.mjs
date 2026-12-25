@@ -2,6 +2,8 @@
 import { pathToFileURL } from 'node:url';
 import routes from './models.json' with { type: 'json' };
 
+import { cameraProfiles } from './models.mjs';
+
 export function additions(existing, current = {}) {
   const models = [];
   const catalog = structuredClone(current);
@@ -23,6 +25,13 @@ export function additions(existing, current = {}) {
       group.models[model] = { rates: { input: String(input), output: String(output) } };
       changed = true;
     }
+  }
+  // No invented prices. Leave provider-specific rates to the reviewed billing catalog.
+  for (const [name, model] of Object.entries(cameraProfiles)) {
+    const row = existing.find(item => item.id === name);
+    if (row?.value && (row.value.params?.model !== model || row.value.params.awsRegion !== 'ap-south-1'))
+      throw Error('Unexpected India camera profile');
+    if (!row) models.push({name,provider:'bedrock',params:{model,awsRegion:'ap-south-1'},auth:{aws:{}}});
   }
   return { models, catalog: changed ? catalog : null };
 }
