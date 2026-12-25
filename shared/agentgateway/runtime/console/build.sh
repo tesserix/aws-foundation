@@ -1,5 +1,5 @@
 set -eu
-cp /overlay/connections.mjs /overlay/Overview.tsx /overlay/Inventory.tsx /overlay/bedrock.json /overlay/vertex.json /overlay/tasks.json /overlay/platform.css src/
+cp /overlay/Catalog.tsx /overlay/connections.mjs /overlay/Overview.tsx /overlay/Inventory.tsx /overlay/bedrock.json /overlay/vertex.json /overlay/tasks.json /overlay/platform.css src/
 cp /overlay/playgroundApi.ts src/api/
 node /overlay/adapt.mjs
 node scripts/generate-schema.mjs

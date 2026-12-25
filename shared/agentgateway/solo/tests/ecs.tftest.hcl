@@ -299,3 +299,16 @@ run "camera_profiles_only_in_india" {
     error_message = "Camera failover must stay on the two India profiles."
   }
 }
+
+run "catalog_keeps_versioned_inventory_separate_from_inference" {
+  command = plan
+  assert {
+    condition = (
+      aws_s3_bucket_versioning.inventory.versioning_configuration[0].status == "Enabled" &&
+      aws_s3_bucket_public_access_block.inventory.block_public_policy &&
+      jsondecode(aws_iam_role_policy.inventory.policy).Statement[2].Action == ["s3:GetObject", "s3:PutObject"] &&
+      length(jsondecode(aws_iam_role_policy.inventory.policy).Statement[2].Resource) == 2
+    )
+    error_message = "Keep private versioned inventory with writes limited to the two snapshots."
+  }
+}

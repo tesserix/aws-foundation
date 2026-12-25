@@ -16,6 +16,7 @@ RUN apk upgrade --no-cache && rm -rf /usr/local/lib/node_modules/npm /usr/local/
 WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=ui /src/ui/dist ./dist
-COPY --chmod=644 vertex.mjs controls.mjs cors.mjs solo.mjs console.mjs management.mjs models.mjs models.json ./
+COPY --chmod=644 console/bedrock.json console/vertex.json ./console/
+COPY --chmod=644 discovery.mjs sync.mjs vertex.mjs controls.mjs cors.mjs solo.mjs console.mjs management.mjs models.mjs models.json ./
 USER node
 ENTRYPOINT ["node","solo.mjs"]

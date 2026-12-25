@@ -140,6 +140,11 @@ test('only authenticated same-origin requests reach editable gateway resources',
         ],
       }),
     });
+  assert.equal((await fetch(base + 'inventory')).status, 403);
+  const inventory = await fetch(base + 'inventory', {headers:{'x-amzn-oidc-data':'signed'}});
+  assert.equal(inventory.status, 200);
+  assert.deepEqual(await inventory.json(), {});
+  assert.equal(calls.length, 0);
   const resource = 'config/resources/llm.model';
   assert.equal((await put(resource, 'invalid')).status, 403);
   assert.equal((await put(resource, 'signed', 'https://other.example')).status, 403);
