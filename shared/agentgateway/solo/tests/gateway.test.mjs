@@ -59,10 +59,10 @@ test('stable gateway supports both backends and enforces the production policy',
         iss: jwt.issuer,
         token_use: 'access',
         scope: 'agentgateway/invoke',
-        ...overrides,
         sub: client,
         client_id: client,
         exp: Math.floor(Date.now() / 1000) + 90,
+        ...overrides,
       });
     return data + '.' + sign('sha256', Buffer.from(data), privateKey).toString('base64url');
   }
@@ -190,7 +190,15 @@ test('stable gateway supports both backends and enforces the production policy',
   const browser = token('browser', { scope: 'openid email profile', username: 'Google_123' });
   assert.equal(await status(browser), 403);
   const origin = 'http://' + docker('port', id, '8080');
-  const page = await fetch(origin);
+  const session = {headers: {'x-amzn-oidc-accesstoken': browser, 'x-amzn-oidc-identity':'browser'}};
+  assert.equal((await fetch(origin)).status,403);
+  assert.equal((await fetch(origin + '/platform', {headers: {
+    'x-amzn-oidc-accesstoken':token('test-client'), 'x-amzn-oidc-identity':'test-client'
+  }})).status,403);
+  assert.equal((await fetch(origin + '/console/api/overview', {headers: {
+    'x-amzn-oidc-accesstoken':browser, 'x-amzn-oidc-identity':'wrong'
+  }})).status,403);
+  const page = await fetch(origin, session);
   assert.match(await page.text(), /\/console\/assets\//);
   for (const path of [
     '/llm/playground',
@@ -199,7 +207,7 @@ test('stable gateway supports both backends and enforces the production policy',
     '/raw-config',
     '/settings/ui',
   ]) {
-    const ui = await fetch(origin + path);
+    const ui = await fetch(origin + path, session);
     assert.equal(ui.status, 200);
     assert.match(await ui.text(), /agentgateway/);
   }
@@ -238,6 +246,17 @@ test('stable gateway supports both backends and enforces the production policy',
   const reply = await playground(browser);
   assert.equal(reply.status, 200);
   assert.equal((await reply.json()).choices[0].message.content, 'bedrock reply');
+  for (const access of [undefined, browser,token('unapproved'),token('test-client',{scope:'openid'}),
+    token('test-client',{token_use:'id'}),token('test-client',{iss:'https://wrong.example'}),
+    token('test-client',{exp:1}),token('test-client',{scope:'agentgateway/invoke openid'})]) {
+    for (const path of ['/v1/chat/completions','/v1/speech']) {
+      const denied = await fetch(origin + path, {
+        method:'POST', headers:{'content-type':'application/json',...(access ? {authorization:'Bearer ' + access} : {})},
+        body:'{}',
+      });
+      assert.equal(denied.status,401);
+    }
+  }
   const approved = token('test-client');
   const vertex = await fetch('http://' + docker('port', id, '8080') + '/v1/chat/completions', {
     method: 'POST',

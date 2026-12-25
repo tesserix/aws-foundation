@@ -362,3 +362,24 @@ test('auto picks one compatible route without catalog calls or paid retries', as
   assert.equal(await post({messages:[{role:'user',content:[{type:'image_url'}]}]}),400);
   assert.deepEqual(calls,['bedrock-gemma-4b','bedrock-chat','vertex-chat','vertex-flash','bedrock-gemma-4b']);
 });
+
+test('anonymous server requests cannot reach inference and console pages require a verified session', async t => {
+  const calls = [];
+  const server = createServer(createHandler(false, async url => {
+    calls.push(url);
+    return Response.json({});
+  }, undefined, async () => false, async () => undefined, () => {}));
+  await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
+  t.after(() => server.close());
+  const base = 'http://127.0.0.1:' + server.address().port;
+  for (const path of ['/','/platform','/llm/models','/console/assets/index.js','/raw-config']) {
+    assert.equal((await fetch(base + path)).status,403);
+  }
+  for (const authorization of ['', 'Bearer invalid']) {
+    const response = await fetch(base + '/v1/chat/completions',{
+      method:'POST',headers:{authorization},
+    });
+    assert.equal(response.status,401);
+  }
+  assert.deepEqual(calls,[]);
+});

@@ -22,7 +22,7 @@ const types = {
   svg: 'image/svg+xml',
   png: 'image/png',
 };
-async function asset(path, res) {
+async function asset(path, res, authenticated) {
   const match =
     /^\/console\/(assets\/[a-zA-Z0-9_.-]+\.(js|css|woff2|woff|ttf|svg|png)|favicon\.svg|LICENSE)$/.exec(
       path,
@@ -32,6 +32,7 @@ async function asset(path, res) {
     !/^\/(platform|raw-config|cel|settings|(?:settings|llm|mcp|traffic)\/[a-z-]+)?$/.test(path)
   )
     return res.writeHead(404).end();
+  if (!(await authenticated())) return res.writeHead(403).end();
   const file = match ? match[1] : 'index.html';
   const type = match
     ? (types[match[2]] ?? (file === 'LICENSE' ? 'text/plain' : types.svg))
@@ -60,7 +61,7 @@ export async function consoleGet(req, res, send, verify) {
       '/console/api/config/effective',
     ].includes(path)
   ) {
-    return asset(path, res);
+    return asset(path, res, () => verify(req));
   }
   // Never forward browser paths, cookies, headers or raw configuration to/from admin.
   const get = async (endpoint) => {
