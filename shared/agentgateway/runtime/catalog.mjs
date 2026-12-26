@@ -83,7 +83,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 // Never change unrelated routes, existing bindings, credentials or pricing.
 export async function ensureCameraRoutes(store = resources) {
   const expected = additions([]).models.filter(m =>
-    m.name === 'vertex-flash' || Object.hasOwn(cameraProfiles, m.name));
+    m.name === 'vertex-flash' || m.name === 'bedrock-gpt-oss-120b' || Object.hasOwn(cameraProfiles, m.name));
   async function missing() {
     const rows = await store('llm.model');
     if (!Array.isArray(rows)) throw Error('Missing gateway catalog');

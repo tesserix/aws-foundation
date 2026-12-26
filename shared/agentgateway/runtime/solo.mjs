@@ -47,7 +47,7 @@ async function* meter(source, event) {
     if (![input, output].every(n => Number.isSafeInteger(n) && n >= 0)) return;
     event.inputTokens = input;
     event.outputTokens = output;
-    const provider = (event.model.startsWith('roamie-india-') || event.model === 'pawsense-india-claude') ? 'bedrock' : 'openai';
+    const provider = (event.model === 'bedrock-gpt-oss-120b' || event.model.startsWith('roamie-india-') || event.model === 'pawsense-india-claude') ? 'bedrock' : 'openai';
     const rate = pricing(provider, model).usdPerMillion;
     if (rate) event.estimatedUsd = (input * rate.input + output * rate.output) / 1e6;
   } catch {
@@ -288,10 +288,17 @@ export function handler(
           response = await invoke(abort.signal);
         } else {
           eventLog.operation = eventLog.agentId === 'pawsense-vet-intake' ? 'vet-intake' : 'observation';
-          body.model = eventLog.model = 'vertex-flash';
-          // Vertex counts reasoning against the completion limit. Keep the
-          // validated client budget for the non-reasoning fallback.
+          const clinical = eventLog.operation === 'vet-intake' && eventLog.agentVersion === '2.0.0';
+          const textOnly = clinical && body.messages[1].content.length === 1;
+          const original = textOnly ? structuredClone(body) : null;
           const cueBudget = body.max_tokens;
+          body.model = eventLog.model = textOnly ? 'bedrock-gpt-oss-120b' : 'vertex-flash';
+          if (textOnly) {
+            // Converse receives the validated text contract without Vertex schema options.
+            body.messages[1].content = body.messages[1].content[0].text;
+            delete body.response_format;
+            delete body.temperature;
+          }
           body.max_tokens = 2048;
           const timed = () => invoke(AbortSignal.any([abort.signal, AbortSignal.timeout(8000)]));
           try {
@@ -300,12 +307,14 @@ export function handler(
             if (error.name !== 'TimeoutError' || abort.signal.aborted) throw error;
           }
           // Never bypass an auth denial, safety refusal, invalid input or shared quota.
-          if (!response || [503,504].includes(response.status)) {
+          if (clinical && !textOnly && !response) return res.writeHead(504).end();
+          if ((!clinical || textOnly) && (!response || [503,504].includes(response.status))) {
             eventLog.primaryStatus = response?.status ?? 'timeout';
             await response?.body?.cancel();
             abort.signal.throwIfAborted();
-            body.model = eventLog.model = 'pawsense-india-claude';
-            body.max_tokens = cueBudget;
+            if (original) Object.assign(body, original);
+            body.model = eventLog.model = textOnly ? 'vertex-flash' : 'pawsense-india-claude';
+            body.max_tokens = textOnly ? 2048 : cueBudget;
             response = await timed();
           }
         }

@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { handler as createHandler } from './solo.mjs';
 import skills from './pawsense-v2.json' with { type: 'json' };
 import intake from './pawsense-vet.json' with { type: 'json' };
+import assessment from './pawsense-vet-v2.json' with { type: 'json' };
 
 const handler = (internal, send, token, verify) =>
   createHandler(internal, send, token, verify, async () => 'probe');
@@ -393,7 +394,12 @@ test('PawSense confines six stills to the consented routes and fails over once',
     const body = JSON.parse(options.body);
     calls.push(body.model);
     assert.equal(options.headers['x-platform-actor'], 'pawsense-api-production');
-    assert.equal(body.max_tokens, body.model === 'vertex-flash' ? 2048 : 128);
+    assert.equal(body.max_tokens, body.model === 'pawsense-india-claude' ? 128 : 2048);
+    if (body.model === 'bedrock-gpt-oss-120b') {
+      assert.equal(typeof body.messages[1].content,'string');
+      assert.equal(body.response_format, undefined);
+      return Response.json({choices:[]},{status});
+    }
     if (body.model === 'vertex-flash' && status === -1) throw new DOMException('slow','TimeoutError');
     return Response.json({choices:[]}, {status: body.model === 'vertex-flash' ? status : 200});
   }, undefined, undefined, async bearer => bearer === 'Bearer pet' ? 'pawsense-api-production' : 'probe',
@@ -439,6 +445,22 @@ test('PawSense confines six stills to the consented routes and fails over once',
   assert.equal((await post(chat)).status,403);
   assert.equal((await post(payload,'pet',vet)).status,403);
   assert.equal((await post(chat,'pet',{...vet,...v2})).status,403);
+  const consult = structuredClone(chat);
+  consult.messages[0].content = assessment.prompt;
+  consult.response_format.json_schema = assessment.output;
+  assert.equal((await post(consult,'pet',vet)).status,403);
+  for (status of [200,400,401,403,429]) {
+    assert.equal((await post(consult,'pet',{...vet,...v2})).status,status);
+    assert.deepEqual(calls.splice(0),['bedrock-gpt-oss-120b']);
+  }
+  for (status of [503,504]) {
+    assert.equal((await post(consult,'pet',{...vet,...v2})).status,status);
+    assert.deepEqual(calls.splice(0),['bedrock-gpt-oss-120b','vertex-flash']);
+  }
+  status = 200;
+  consult.messages[1].content = [text,frame];
+  assert.equal((await post(consult,'pet',{...vet,...v2})).status,200);
+  assert.deepEqual(calls.splice(0),['vertex-flash']);
   for (const parts of [[text],[text,frame]]) {
     chat.messages[1].content = parts;
     assert.equal((await post(chat,'pet',vet)).status,200);

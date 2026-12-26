@@ -61,7 +61,7 @@ test('camera bootstrap only adds missing internal routes and verifies persistenc
   };
   await ensureCameraRoutes(store);
   assert.deepEqual(rows.slice(1).map(r => r.id).sort(),
-    ['pawsense-india-claude','roamie-india-claude','roamie-india-openai','vertex-flash']);
+    ['bedrock-gpt-oss-120b','pawsense-india-claude','roamie-india-claude','roamie-india-openai','vertex-flash']);
   assert.equal(rows.find(r=>r.id==='roamie-india-claude').value.params.model, 'in.anthropic.claude-haiku-5-5');
   await ensureCameraRoutes(store);
   assert.equal(writes,1);
