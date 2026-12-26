@@ -50,3 +50,25 @@ class SdkValidation(unittest.TestCase):
         validate_request(client, payload, validator)
         validator.assert_called_once_with(payload, client.meta.service_model.operation_model.return_value.input_shape)
         client.register_task_definition.assert_not_called()
+
+class PawSenseEnrollment(unittest.TestCase):
+    def test_one_consistent_immutable_identity_only(self):
+        import json
+        from agentgateway_adapter import enroll_pawsense
+        current, new = "a"*26, "b"*26
+        env = {"name":"MACHINE_CLIENTS","value":json.dumps({"existing":current})}
+        policy = {"rules":[{"allow":"jwt.client_id in ['"+current+"'] && request.method == 'POST'"}]}
+        solo = {"name":"solo","command":["-c",json.dumps({"llm":{"policies":{"authorization":policy}}})]}
+        containers = [solo,{"name":"adapter","environment":[env]}]
+        for bad in ["", current, "x'*26"]:
+            with self.assertRaises(ValueError):
+                enroll_pawsense(containers,bad)
+        enroll_pawsense(containers,new)
+        self.assertEqual(json.loads(env["value"]),{"existing":current,"pawsense-api-production":new})
+        self.assertIn("['"+current+"','"+new+"']",solo["command"][1])
+        enroll_pawsense(containers,new)
+        with self.assertRaises(ValueError):
+            enroll_pawsense(containers,"c"*26)
+        env["value"] = json.dumps({"existing":current})
+        with self.assertRaises(ValueError):
+            enroll_pawsense(containers,new)
