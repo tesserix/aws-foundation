@@ -8,7 +8,7 @@ test('only add missing routes, preserve admin edits and custom rates', () => {
     },
   };
   const first = additions([{ id: 'bedrock-chat' }, { id: 'vertex-chat' }], original);
-  assert.equal(first.models.length, 12);
+  assert.equal(first.models.length, 13);
   assert.equal(
     first.catalog.custom.providers.bedrock.models['openai.gpt-oss-20b-1:0'].rates.input,
     '1',
