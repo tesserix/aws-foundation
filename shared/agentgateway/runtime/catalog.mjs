@@ -79,7 +79,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
 }
 
-// Only populate the three camera dependencies through the private Solo listener.
+// Only populate the internal camera dependencies through the private Solo listener.
 // Never change unrelated routes, existing bindings, credentials or pricing.
 export async function ensureCameraRoutes(store = resources) {
   const expected = additions([]).models.filter(m =>
