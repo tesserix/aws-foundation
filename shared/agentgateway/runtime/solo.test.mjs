@@ -421,11 +421,11 @@ test('PawSense confines six stills to the consented routes and fails over once',
     assert.equal((await post(bad)).status,403);
   }
   assert.deepEqual(calls,[]);
-  for (status of [200,400,401,403,429]) {
+  for (status of [200,400,401,403,429,502]) {
     assert.equal((await post(payload)).status,status);
     assert.deepEqual(calls.splice(0),['vertex-flash']);
   }
-  for (status of [502,503,504,-1]) {
+  for (status of [503,504,-1]) {
     assert.equal((await post(payload)).status,200);
     assert.deepEqual(calls.splice(0),['vertex-flash','pawsense-india-claude']);
   }

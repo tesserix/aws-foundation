@@ -286,7 +286,7 @@ export function handler(
             if (error.name !== 'TimeoutError' || abort.signal.aborted) throw error;
           }
           // Never bypass an auth denial, safety refusal, invalid input or shared quota.
-          if (!response || [502,503,504].includes(response.status)) {
+          if (!response || [503,504].includes(response.status)) {
             eventLog.primaryStatus = response?.status ?? 'timeout';
             await response?.body?.cancel();
             abort.signal.throwIfAborted();
