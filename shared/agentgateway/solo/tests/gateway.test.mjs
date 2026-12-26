@@ -116,6 +116,7 @@ test('stable gateway supports both backends and enforces the production policy',
       const chunks=[];
       for await (const part of req) chunks.push(part);
       const body=JSON.parse(Buffer.concat(chunks).toString());
+      console.log("fixture-shape",req.url,body.model,body.messages?.map(m=>m.content?.length),Object.keys(body),body.response_format?.json_schema?.name);
       if (!req.headers.authorization?.includes('/ap-south-1/bedrock/aws4_request') ||
           req.url !== '/openai/v1/chat/completions' || !(body.model === 'openai.gpt-oss-20b-1:0' ||
          (body.model === 'in.anthropic.claude-haiku-5-5' && body.messages[1]?.content?.length === 6 &&
@@ -277,7 +278,7 @@ test('stable gateway supports both backends and enforces the production policy',
       }}}
     })
   });
-  assert.equal(pet.status,200);
+  assert.equal(pet.status,200,docker("logs",adapter).split("\n").filter(row => row.startsWith("fixture-shape") || row.includes("pawsense-api-production")).join("\n"));
   assert.equal((await pet.json()).choices[0].message.content,'bedrock reply');
   const approved = token('test-client');
   const vertex = await fetch('http://' + docker('port', id, '8080') + '/v1/chat/completions', {
