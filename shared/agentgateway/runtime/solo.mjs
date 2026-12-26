@@ -289,6 +289,10 @@ export function handler(
         } else {
           eventLog.operation = 'observation';
           body.model = eventLog.model = 'vertex-flash';
+          // Vertex counts reasoning against the completion limit. Keep the
+          // validated client budget for the non-reasoning fallback.
+          const cueBudget = body.max_tokens;
+          body.max_tokens = 2048;
           const timed = () => invoke(AbortSignal.any([abort.signal, AbortSignal.timeout(8000)]));
           try {
             response = await timed();
@@ -301,6 +305,7 @@ export function handler(
             await response?.body?.cancel();
             abort.signal.throwIfAborted();
             body.model = eventLog.model = 'pawsense-india-claude';
+            body.max_tokens = cueBudget;
             response = await timed();
           }
         }
