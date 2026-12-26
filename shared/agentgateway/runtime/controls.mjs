@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import skills from './pawsense-v2.json' with { type: 'json' };
-import intake from './pawsense-vet.json' with { type: 'json' };
+import assessment from "./pawsense-vet-v2.json" with { type: "json" };
+import legacy from './pawsense-vet.json' with { type: 'json' };
 import { CognitoJwtVerifier } from 'aws-jwt-verify';
 import { randomUUID, createHash } from 'node:crypto';
 
@@ -114,7 +115,8 @@ function validFrames(frames) {
 
 function vetIntake(body, version) {
   const parts = body.messages[1]?.content;
-  if (version !== '1.0.0' || !Array.isArray(parts) || ![1,2].includes(parts.length)) return false;
+  const intake = version === '2.0.0' ? assessment : version === '1.0.0' ? legacy : null;
+  if (!intake || !Array.isArray(parts) || ![1,2].includes(parts.length)) return false;
   const text = parts[0]?.text;
   if (typeof text !== 'string' || !text.trim() || text.length > 8192 ||
       !isDeepStrictEqual(parts[0],{type:'text',text}) || !validFrames(parts.slice(1))) return false;

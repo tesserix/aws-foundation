@@ -8,7 +8,7 @@ test('only add missing routes, preserve admin edits and custom rates', () => {
     },
   };
   const first = additions([{ id: 'bedrock-chat' }, { id: 'vertex-chat' }], original);
-  assert.equal(first.models.length, 12);
+  assert.equal(first.models.length, 13);
   assert.equal(
     first.catalog.custom.providers.bedrock.models['openai.gpt-oss-20b-1:0'].rates.input,
     '1',
@@ -61,7 +61,8 @@ test('camera bootstrap only adds missing internal routes and verifies persistenc
   };
   await ensureCameraRoutes(store);
   assert.deepEqual(rows.slice(1).map(r => r.id).sort(),
-    ['pawsense-india-claude','roamie-india-claude','roamie-india-openai','vertex-flash']);
+    ['bedrock-gpt-oss-120b','pawsense-india-claude','pawsense-india-sonnet-56','roamie-india-claude','roamie-india-openai','vertex-flash']);
+  assert.equal(rows.find(r=>r.id==='pawsense-india-sonnet-56').value.params.model, 'in.anthropic.claude-sonnet-5-6');
   assert.equal(rows.find(r=>r.id==='roamie-india-claude').value.params.model, 'in.anthropic.claude-haiku-5-5');
   await ensureCameraRoutes(store);
   assert.equal(writes,1);
