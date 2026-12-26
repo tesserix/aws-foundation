@@ -47,7 +47,7 @@ async function* meter(source, event) {
     if (![input, output].every(n => Number.isSafeInteger(n) && n >= 0)) return;
     event.inputTokens = input;
     event.outputTokens = output;
-    const provider = event.model.startsWith('roamie-india-') ? 'bedrock' : 'openai';
+    const provider = (event.model.startsWith('roamie-india-') || event.model === 'pawsense-india-claude') ? 'bedrock' : 'openai';
     const rate = pricing(provider, model).usdPerMillion;
     if (rate) event.estimatedUsd = (input * rate.input + output * rate.output) / 1e6;
   } catch {
@@ -210,7 +210,7 @@ export function handler(
         });
       } else {
         const body = validateRequest(event, chat);
-        if (body.model === 'auto') {
+        if (body.model === 'auto' && eventLog.actor !== 'pawsense-api-production') {
           body.model = agentRoute(body);
           eventLog.routing = 'auto';
         }
@@ -260,10 +260,10 @@ export function handler(
           body.model = cameraRoutes[format.json_schema.name];
           eventLog.model = body.model;
         }
-        response = await send(upstream, {
+        const invoke = signal => send(upstream, {
           method: 'POST',
           redirect: 'error',
-          signal: abort.signal,
+          signal,
           headers: {
             'content-type': 'application/json',
             'x-platform-actor': eventLog.actor,
@@ -274,6 +274,26 @@ export function handler(
           },
           body: JSON.stringify(body),
         });
+        if (eventLog.actor !== 'pawsense-api-production') {
+          response = await invoke(abort.signal);
+        } else {
+          eventLog.operation = 'observation';
+          body.model = eventLog.model = 'vertex-flash';
+          const timed = () => invoke(AbortSignal.any([abort.signal, AbortSignal.timeout(8000)]));
+          try {
+            response = await timed();
+          } catch (error) {
+            if (error.name !== 'TimeoutError' || abort.signal.aborted) throw error;
+          }
+          // Never bypass an auth denial, safety refusal, invalid input or shared quota.
+          if (!response || [502,503,504].includes(response.status)) {
+            eventLog.primaryStatus = response?.status ?? 'timeout';
+            await response?.body?.cancel();
+            abort.signal.throwIfAborted();
+            body.model = eventLog.model = 'pawsense-india-claude';
+            response = await timed();
+          }
+        }
       }
       if (!response.ok) {
         await response.body?.cancel();
@@ -287,7 +307,7 @@ export function handler(
           : 'application/json',
       );
       const stream = Readable.fromWeb(response.body);
-      if (eventLog.actor === 'roamie-api-production' && !speech && !internal) {
+      if (['roamie-api-production','pawsense-api-production'].includes(eventLog.actor) && !speech && !internal) {
         await pipeline(stream, source => meter(source, eventLog), res, { signal: abort.signal });
       } else {
         await pipeline(stream, res, { signal: abort.signal });

@@ -55,3 +55,12 @@ digest. The scoped reader accepts only Production's roamie-production-api role.
 Verify structured vertex-chat requests and denial of other models after both
 ECS tasks have completed deployment. During a mixed revision rollout the old
 tasks reject the new identity.
+
+## PawSense
+
+Use a separate reviewed stack from `pawsense.yaml` in the platform account.
+Map only its client ID to `pawsense-api-production` in Solo clients. Copy the ID
+and generated secret privately into the PawSense production OpenBao namespace.
+Never return the secret as a stack output. Rotate only through an approved change.
+Activate after the regional model bindings, image contract, logging and quotas
+are verified. Only the API may request this grant. Customer tokens stay in PawSense.
