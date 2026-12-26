@@ -6,6 +6,10 @@ on:
         description: Approved main commit SHA
         required: true
         type: string
+      enroll_pawsense:
+        description: Add the pinned PawSense client to both gateway checks
+        type: boolean
+        default: false
       current:
         description: Expected current adapter digest without sha256 prefix
         required: true
@@ -18,6 +22,8 @@ concurrency:
 env:
   AWS_REGION: ap-south-1
   CURRENT: ${{ inputs.current }}
+  ENROLL_PAWSENSE: ${{ inputs.enroll_pawsense }}
+  PAWSENSE_CLIENT: ${{ vars.PAWSENSE_PRODUCTION_CLIENT_ID }}
 jobs:
   publish:
     if: github.ref == 'refs/heads/main' && github.repository == 'tesserix/aws-foundation' && inputs.authorization == github.sha
@@ -69,7 +75,7 @@ jobs:
           active=$(python3 scripts/agentgateway_adapter.py plan "$CURRENT" "${image#sha256:}")
           echo "active=$active" >> "$GITHUB_OUTPUT"
           echo "digest=${image#sha256:}" >> "$GITHUB_OUTPUT"
-          echo "Adapter only on $active from sha256:$CURRENT to $image" >> "$GITHUB_STEP_SUMMARY"
+          echo "Adapter (PawSense enrollment $ENROLL_PAWSENSE) on $active from sha256:$CURRENT to $image" >> "$GITHUB_STEP_SUMMARY"
   deploy:
     needs: publish
     runs-on: ubuntu-24.04

@@ -1,5 +1,7 @@
 """Roll the Mumbai adapter image without exporting task configuration."""
 import copy
+import hashlib
+import os
 import json
 import re
 import subprocess
@@ -7,6 +9,30 @@ import sys
 
 NAME = "agentgateway-mumbai"
 PREFIX = "916521377677.dkr.ecr.ap-south-1.amazonaws.com/agentgateway-adapter@sha256:"
+
+
+def enroll_pawsense(containers, client):
+    """Extend both checks together. Never substitute or remove an existing client."""
+    if not re.fullmatch("[a-z0-9]{25,26}", client):
+        raise ValueError("Invalid client")
+    items = {c["name"]: c for c in containers}
+    entry, = [e for e in items["adapter"]["environment"] if e["name"] == "MACHINE_CLIENTS"]
+    clients = json.loads(entry["value"])
+    command = items["solo"]["command"]
+    config = json.loads(command[1])
+    rule, = config["llm"]["policies"]["authorization"]["rules"]
+    match = re.findall(r"jwt\.client_id in \[('[a-z0-9]{25,26}'(?:,'[a-z0-9]{25,26}')*)\]", rule["allow"])
+    if len(match) != 1 or sorted(match[0].replace("'", "").split(",")) != sorted(clients.values()):
+        raise ValueError("Inconsistent gateway client bindings")
+    actor = "pawsense-api-production"
+    if clients.get(actor) == client:
+        return
+    if actor in clients or client in clients.values():
+        raise ValueError("Client binding conflict")
+    clients[actor] = client
+    rule["allow"] = rule["allow"].replace(match[0], match[0] + ",'" + client + "'", 1)
+    entry["value"] = json.dumps(clients, separators=(",", ":"))
+    command[1] = json.dumps(config, separators=(",", ":"))
 
 
 def revision(task, old, new):
@@ -70,6 +96,11 @@ if __name__ == "__main__":
         raise SystemExit("Unexpected service")
     task = ecs("describe-task-definition", "--task-definition", active)["taskDefinition"]
     proposal = revision(task, PREFIX + expected, PREFIX + digest)
+    if os.getenv("ENROLL_PAWSENSE") == "true":
+        client_id = os.environ["PAWSENSE_CLIENT"]
+        if hashlib.sha256(client_id.encode()).hexdigest() != "3ba8eb09dbd17033f6f18a164966bf4d66be7ae3493f94d1faca583e442cf802":
+            raise SystemExit("PawSense registration mismatch")
+        enroll_pawsense(proposal["containerDefinitions"], client_id)
     template = ecs("register-task-definition", "--generate-cli-skeleton", "input")
     proposal = writable(proposal, template)
     import boto3
