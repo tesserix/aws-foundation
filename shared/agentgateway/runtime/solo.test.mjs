@@ -391,6 +391,7 @@ test('PawSense confines six stills to the consented routes and fails over once',
     const body = JSON.parse(options.body);
     calls.push(body.model);
     assert.equal(options.headers['x-platform-actor'], 'pawsense-api-production');
+    assert.equal(body.max_tokens, body.model === 'vertex-flash' ? 2048 : 128);
     if (body.model === 'vertex-flash' && status === -1) throw new DOMException('slow','TimeoutError');
     return Response.json({choices:[]}, {status: body.model === 'vertex-flash' ? status : 200});
   }, undefined, undefined, async bearer => bearer === 'Bearer pet' ? 'pawsense-api-production' : 'probe',
