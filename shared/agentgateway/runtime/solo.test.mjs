@@ -395,10 +395,16 @@ test('PawSense confines six stills to the consented routes and fails over once',
     calls.push(body.model);
     assert.equal(options.headers['x-platform-actor'], 'pawsense-api-production');
     assert.equal(body.max_tokens, body.model === 'pawsense-india-claude' ? 128 : 2048);
-    if (body.model === 'bedrock-gpt-oss-120b') {
+    if (['pawsense-india-sonnet-56','bedrock-gpt-oss-120b'].includes(body.model)) {
+      if (status === -1) throw new DOMException('slow','TimeoutError');
       assert.equal(typeof body.messages[1].content,'string');
       assert.equal(body.response_format, undefined);
       return Response.json({choices:[]},{status});
+    }
+    if (status === -1 && body.messages[0].content === assessment.prompt) {
+      assert.equal(body.response_format.json_schema.name, assessment.output.name);
+      assert.ok(Array.isArray(body.messages[1].content));
+      return Response.json({choices:[]});
     }
     if (body.model === 'vertex-flash' && status === -1) throw new DOMException('slow','TimeoutError');
     return Response.json({choices:[]}, {status: body.model === 'vertex-flash' ? status : 200});
@@ -456,6 +462,23 @@ test('PawSense confines six stills to the consented routes and fails over once',
   for (status of [503,504]) {
     assert.equal((await post(consult,'pet',{...vet,...v2})).status,status);
     assert.deepEqual(calls.splice(0),['bedrock-gpt-oss-120b','vertex-flash']);
+  }
+  status = 200;
+  status = -1;
+  assert.equal((await post(consult,'pet',{...vet,...v2})).status,200);
+  assert.deepEqual(calls.splice(0),['bedrock-gpt-oss-120b','vertex-flash']);
+  status = 200;
+  const originalFlag = process.env.PAWSENSE_SONNET_56;
+  try {
+    process.env.PAWSENSE_SONNET_56 = 'enabled';
+    assert.equal((await post(consult,'pet',{...vet,...v2})).status,200);
+    assert.deepEqual(calls.splice(0),['pawsense-india-sonnet-56']);
+    status = 403;
+    assert.equal((await post(consult,'pet',{...vet,...v2})).status,403);
+    assert.deepEqual(calls.splice(0),['pawsense-india-sonnet-56']);
+  } finally {
+    if (originalFlag === undefined) delete process.env.PAWSENSE_SONNET_56;
+    else process.env.PAWSENSE_SONNET_56 = originalFlag;
   }
   status = 200;
   consult.messages[1].content = [text,frame];

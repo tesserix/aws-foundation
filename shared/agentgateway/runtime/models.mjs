@@ -15,6 +15,7 @@ export function pricing(provider, model) {
 
 // Never include these in aliases or in console-editable provider models.
 export const cameraProfiles = Object.freeze({
+  'pawsense-india-sonnet-56': 'in.anthropic.claude-sonnet-5-6',
   'pawsense-india-claude': 'in.anthropic.claude-haiku-5-5',
   'roamie-india-claude': 'in.anthropic.claude-haiku-5-5',
   'roamie-india-openai': 'in.openai.gpt-5.6-terra',

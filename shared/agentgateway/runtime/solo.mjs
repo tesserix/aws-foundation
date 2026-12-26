@@ -47,7 +47,7 @@ async function* meter(source, event) {
     if (![input, output].every(n => Number.isSafeInteger(n) && n >= 0)) return;
     event.inputTokens = input;
     event.outputTokens = output;
-    const provider = (event.model === 'bedrock-gpt-oss-120b' || event.model.startsWith('roamie-india-') || event.model === 'pawsense-india-claude') ? 'bedrock' : 'openai';
+    const provider = (event.model === 'bedrock-gpt-oss-120b' || event.model.startsWith('roamie-india-') || event.model.startsWith('pawsense-india-')) ? 'bedrock' : 'openai';
     const rate = pricing(provider, model).usdPerMillion;
     if (rate) event.estimatedUsd = (input * rate.input + output * rate.output) / 1e6;
   } catch {
@@ -292,7 +292,9 @@ export function handler(
           const textOnly = clinical && body.messages[1].content.length === 1;
           const original = textOnly ? structuredClone(body) : null;
           const cueBudget = body.max_tokens;
-          body.model = eventLog.model = textOnly ? 'bedrock-gpt-oss-120b' : 'vertex-flash';
+          const textModel = process.env.PAWSENSE_SONNET_56 === 'enabled'
+            ? 'pawsense-india-sonnet-56' : 'bedrock-gpt-oss-120b';
+          body.model = eventLog.model = textOnly ? textModel : 'vertex-flash';
           if (textOnly) {
             // Converse receives the validated text contract without Vertex schema options.
             body.messages[1].content = body.messages[1].content[0].text;

@@ -1,10 +1,12 @@
 locals {
   name         = "agentgateway-mumbai"
   model_routes = jsondecode(file("${path.module}/../runtime/models.json"))
-  camera_profiles = [
+  # Enable only after an approved successful Converse probe in the gateway account.
+  pawsense_sonnet = false
+  camera_profiles = concat([
     "anthropic.claude-haiku-5-5",
     "openai.gpt-5.6-terra",
-  ]
+  ], local.pawsense_sonnet ? ["anthropic.claude-sonnet-5-6"] : [])
   camera_permissions = flatten([for model in local.camera_profiles : [
     {
       Effect    = "Allow"
@@ -111,6 +113,7 @@ resource "aws_ecs_task_definition" "solo" {
       user         = "1000:1000", readonlyRootFilesystem = true,
       portMappings = [{ containerPort = 8080 }], logConfiguration = local.logging,
       environment = [
+        { name = "PAWSENSE_SONNET_56", value = local.pawsense_sonnet ? "enabled" : "disabled" },
         { name = "MACHINE_CLIENTS", value = jsonencode(var.clients) },
         { name = "BROWSER_APP", value = var.browser_client_id },
         { name = "BEDROCK_MODEL", value = var.bedrock_model },
