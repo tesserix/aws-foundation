@@ -160,11 +160,11 @@ export function handler(
             const run = req.headers['x-agent-run-id'];
             if (req.headers['x-product-id'] !== 'pawsense' ||
                 req.headers['x-agent-id'] !== 'pawsense-body-language' ||
-                req.headers['x-agent-version'] !== '1.0.0' ||
+                !['1.0.0','2.0.0'].includes(req.headers['x-agent-version']) ||
                 !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(run ?? ''))
               return res.writeHead(403).end();
             Object.assign(eventLog, {productId:'pawsense',agentId:'pawsense-body-language',
-              agentVersion:'1.0.0',agentRunId:run});
+              agentVersion:req.headers['x-agent-version'],agentRunId:run});
           }
           if (speech && actor !== 'roamie-api-production') return res.writeHead(403).end();
         }
@@ -225,7 +225,7 @@ export function handler(
           eventLog.routing = 'auto';
         }
         eventLog.model = body.model;
-        const blocked = guard(body, eventLog.actor, browser);
+        const blocked = guard(body, eventLog.actor, browser, eventLog.agentVersion);
         if (blocked) {
           eventLog.guard = 'blocked';
           return res.writeHead(blocked).end();
