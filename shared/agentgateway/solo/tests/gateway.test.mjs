@@ -116,11 +116,19 @@ test('stable gateway supports both backends and enforces the production policy',
       const chunks=[];
       for await (const part of req) chunks.push(part);
       const body=JSON.parse(Buffer.concat(chunks).toString());
-      console.log("fixture-shape",req.url,body.model,body.messages?.map(m=>m.content?.length),Object.keys(body),body.response_format?.json_schema?.name);
-      if (!req.headers.authorization?.includes('/ap-south-1/bedrock/aws4_request') ||
-          req.url !== '/openai/v1/chat/completions' || !(body.model === 'openai.gpt-oss-20b-1:0' ||
-         (body.model === 'in.anthropic.claude-haiku-5-5' && body.messages[1]?.content?.length === 6 &&
-          body.response_format?.json_schema?.name === 'pawsense_cues_india_v1'))) {
+      const signed = req.headers.authorization?.includes('/ap-south-1/bedrock/aws4_request');
+      if (signed && req.url === '/anthropic/v1/messages' &&
+          body.model === 'in.anthropic.claude-haiku-5-5' &&
+          body.messages[0]?.content?.length === 6 &&
+          body.messages[0].content.every(p => p.type === 'image' && p.source?.media_type === 'image/jpeg')) {
+        res.writeHead(200,{'content-type':'application/json'});
+        return res.end(JSON.stringify({
+          id:'pet-test',type:'message',role:'assistant',model:body.model,
+          content:[{type:'text',text:JSON.stringify({cue:'unknown'})}],
+          stop_reason:'end_turn',stop_sequence:null,usage:{input_tokens:100,output_tokens:5}
+        }));
+      }
+      if (!signed || req.url !== '/openai/v1/chat/completions' || body.model !== 'openai.gpt-oss-20b-1:0') {
         return res.writeHead(403).end();
       }
       res.writeHead(200,{'content-type':'application/json'});
@@ -278,8 +286,10 @@ test('stable gateway supports both backends and enforces the production policy',
       }}}
     })
   });
-  assert.equal(pet.status,200,docker("logs",adapter).split("\n").filter(row => row.startsWith("fixture-shape") || row.includes("pawsense-api-production")).join("\n"));
-  assert.equal((await pet.json()).choices[0].message.content,'bedrock reply');
+  assert.equal(pet.status,200);
+  const decision = (await pet.json()).choices[0];
+  assert.equal(decision.finish_reason,'stop');
+  assert.deepEqual(JSON.parse(decision.message.content),{cue:'unknown'});
   const approved = token('test-client');
   const vertex = await fetch('http://' + docker('port', id, '8080') + '/v1/chat/completions', {
     method: 'POST',
