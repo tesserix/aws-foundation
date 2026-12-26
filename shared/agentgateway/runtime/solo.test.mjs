@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { handler as createHandler } from './solo.mjs';
 import skills from './pawsense-v2.json' with { type: 'json' };
+import intake from './pawsense-vet.json' with { type: 'json' };
 
 const handler = (internal, send, token, verify) =>
   createHandler(internal, send, token, verify, async () => 'probe');
@@ -429,6 +430,26 @@ test('PawSense confines six stills to the consented routes and fails over once',
   assert.deepEqual(calls,[]);
   status = 200;
   const v2 = {'x-agent-version':'2.0.0'};
+  const vet = {'x-agent-id':'pawsense-vet-intake'};
+  const chat = structuredClone(payload);
+  chat.messages[0].content = intake.prompt;
+  chat.response_format.json_schema = intake.output;
+  const text = {type:'text',text:'My cat has a skin concern'};
+  chat.messages[1].content = [text];
+  assert.equal((await post(chat)).status,403);
+  assert.equal((await post(payload,'pet',vet)).status,403);
+  assert.equal((await post(chat,'pet',{...vet,...v2})).status,403);
+  for (const parts of [[text],[text,frame]]) {
+    chat.messages[1].content = parts;
+    assert.equal((await post(chat,'pet',vet)).status,200);
+    assert.deepEqual(calls.splice(0),['vertex-flash']);
+  }
+  for (const parts of [[],[frame],[text,frame,frame],[{...text,text:'x'.repeat(8193)}],
+    [text,{type:'image_url',image_url:{url:'https://example.org/image'}}]]) {
+    chat.messages[1].content = parts;
+    assert.equal((await post(chat,'pet',vet)).status,403);
+  }
+  assert.doesNotMatch(JSON.stringify(events),/skin concern/);
   assert.equal((await post(payload,'pet',v2)).status,403);
   for (const species of ['dog','cat','bird']) {
     const request = structuredClone(payload);
