@@ -156,6 +156,16 @@ export function handler(
           const actor = await identify(bearer);
           if (!actor) return res.writeHead(401).end();
           eventLog.actor = actor;
+          if (actor === 'pawsense-api-production') {
+            const run = req.headers['x-agent-run-id'];
+            if (req.headers['x-product-id'] !== 'pawsense' ||
+                req.headers['x-agent-id'] !== 'pawsense-body-language' ||
+                req.headers['x-agent-version'] !== '1.0.0' ||
+                !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(run ?? ''))
+              return res.writeHead(403).end();
+            Object.assign(eventLog, {productId:'pawsense',agentId:'pawsense-body-language',
+              agentVersion:'1.0.0',agentRunId:run});
+          }
           if (speech && actor !== 'roamie-api-production') return res.writeHead(403).end();
         }
         if (res.destroyed) return;
