@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import skills from './pawsense-v2.json' with { type: 'json' };
+import intake from './pawsense-vet.json' with { type: 'json' };
 import { CognitoJwtVerifier } from 'aws-jwt-verify';
 import { randomUUID, createHash } from 'node:crypto';
 
@@ -97,9 +98,7 @@ function onboarding(messages, format) {
 }
 
 // One non-streaming operation. The API verifies ownership, consent and JPEG dimensions.
-function petObservation(body, version) {
-  const frames = body.messages[1]?.content;
-  if (!Array.isArray(frames) || frames.length !== 6) return false;
+function validFrames(frames) {
   const prefix = 'data:image/jpeg;base64,';
   for (const part of frames) {
     const url = part?.image_url?.url;
@@ -110,6 +109,25 @@ function petObservation(body, version) {
     if (jpeg.length < 4 || jpeg[0] !== 255 || jpeg[1] !== 216 ||
         jpeg.at(-2) !== 255 || jpeg.at(-1) !== 217 || jpeg.toString('base64') !== data) return false;
   }
+  return true;
+}
+
+function vetIntake(body, version) {
+  const parts = body.messages[1]?.content;
+  if (version !== '1.0.0' || !Array.isArray(parts) || ![1,2].includes(parts.length)) return false;
+  const text = parts[0]?.text;
+  if (typeof text !== 'string' || !text.trim() || text.length > 8192 ||
+      !isDeepStrictEqual(parts[0],{type:'text',text}) || !validFrames(parts.slice(1))) return false;
+  return isDeepStrictEqual(body, {
+    model:'vertex-chat',max_tokens:128,temperature:0,
+    messages:[{role:'system',content:intake.prompt},{role:'user',content:parts}],
+    response_format:{type:'json_schema',json_schema:intake.output},
+  });
+}
+
+function petObservation(body, version) {
+  const frames = body.messages[1]?.content;
+  if (!Array.isArray(frames) || frames.length !== 6 || !validFrames(frames)) return false;
   if (version === '2.0.0') {
     return Object.values(skills).some(({prompt,output}) => isDeepStrictEqual(body, {
       model:'vertex-chat',max_tokens:128,temperature:0,
@@ -127,9 +145,11 @@ function petObservation(body, version) {
   }));
 }
 
-export function guard(body, actor, browser, version) {
+export function guard(body, actor, browser, version, agentId) {
   if (actor === 'pawsense-api-production') {
-    return !browser && petObservation(body, version) ? undefined : 403;
+    const valid = agentId === 'pawsense-vet-intake' ? vetIntake(body, version) :
+      agentId === 'pawsense-body-language' && petObservation(body, version);
+    return !browser && valid ? undefined : 403;
   }
   const { model, messages, temperature } = body;
   if (
