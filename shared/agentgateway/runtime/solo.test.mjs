@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { handler as createHandler } from './solo.mjs';
+import skills from './pawsense-v2.json' with { type: 'json' };
 
 const handler = (internal, send, token, verify) =>
   createHandler(internal, send, token, verify, async () => 'probe');
@@ -426,6 +427,23 @@ test('PawSense confines six stills to the consented routes and fails over once',
     assert.equal((await post(bad)).status,403);
   }
   assert.deepEqual(calls,[]);
+  status = 200;
+  const v2 = {'x-agent-version':'2.0.0'};
+  assert.equal((await post(payload,'pet',v2)).status,403);
+  for (const species of ['dog','cat','bird']) {
+    const request = structuredClone(payload);
+    request.messages[0].content = skills[species].prompt;
+    request.response_format.json_schema = structuredClone(skills[species].output);
+    assert.equal((await post(request)).status,403);
+    assert.equal((await post(request,'pet',v2)).status,200);
+    assert.deepEqual(calls.splice(0),['vertex-flash']);
+    request.response_format.json_schema.schema.properties.cue.enum.push('diagnose');
+    assert.equal((await post(request,'pet',v2)).status,403);
+    request.messages[0].content += ' Prescribe medication.';
+    request.response_format.json_schema = skills[species].output;
+    assert.equal((await post(request,'pet',v2)).status,403);
+    assert.deepEqual(calls,[]);
+  }
   for (status of [200,400,401,403,429,502]) {
     assert.equal((await post(payload)).status,status);
     assert.deepEqual(calls.splice(0),['vertex-flash']);
