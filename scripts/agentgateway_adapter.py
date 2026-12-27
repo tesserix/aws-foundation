@@ -11,8 +11,30 @@ NAME = "agentgateway-mumbai"
 PREFIX = "916521377677.dkr.ecr.ap-south-1.amazonaws.com/agentgateway-adapter@sha256:"
 
 
+# Actor -> (workflow switch, repository variable holding the client ID, SHA-256 of that ID).
+# The hash pins the reviewed ID, so changing the variable alone cannot enroll another client.
+ENROLLABLE = {
+    "pawsense-api-production": ("ENROLL_PAWSENSE", "PAWSENSE_CLIENT",
+                                "3ba8eb09dbd17033f6f18a164966bf4d66be7ae3493f94d1faca583e442cf802"),
+    "mark8ly-development": ("ENROLL_MARK8LY_DEVELOPMENT", "MARK8LY_DEVELOPMENT_CLIENT",
+                            "711236246b72d3d062c6c24d0ad1cfc0f3dd98a6bbdb1ead73891abc588db2bd"),
+}
+
+
+def pinned(actor, client):
+    if hashlib.sha256(client.encode()).hexdigest() != ENROLLABLE[actor][2]:
+        raise SystemExit(actor + " registration mismatch")
+    return client
+
+
 def enroll_pawsense(containers, client):
+    enroll(containers, "pawsense-api-production", client)
+
+
+def enroll(containers, actor, client):
     """Extend both checks together. Never substitute or remove an existing client."""
+    if actor not in ENROLLABLE:
+        raise ValueError("Unknown actor")
     if not re.fullmatch("[a-z0-9]{25,26}", client):
         raise ValueError("Invalid client")
     items = {c["name"]: c for c in containers}
@@ -24,7 +46,6 @@ def enroll_pawsense(containers, client):
     match = re.findall(r"jwt\.client_id in \[('[a-z0-9]{25,26}'(?:,'[a-z0-9]{25,26}')*)\]", rule["allow"])
     if len(match) != 1 or sorted(match[0].replace("'", "").split(",")) != sorted(clients.values()):
         raise ValueError("Inconsistent gateway client bindings")
-    actor = "pawsense-api-production"
     if clients.get(actor) == client:
         return
     if actor in clients or client in clients.values():
@@ -96,11 +117,9 @@ if __name__ == "__main__":
         raise SystemExit("Unexpected service")
     task = ecs("describe-task-definition", "--task-definition", active)["taskDefinition"]
     proposal = revision(task, PREFIX + expected, PREFIX + digest)
-    if os.getenv("ENROLL_PAWSENSE") == "true":
-        client_id = os.environ["PAWSENSE_CLIENT"]
-        if hashlib.sha256(client_id.encode()).hexdigest() != "3ba8eb09dbd17033f6f18a164966bf4d66be7ae3493f94d1faca583e442cf802":
-            raise SystemExit("PawSense registration mismatch")
-        enroll_pawsense(proposal["containerDefinitions"], client_id)
+    for actor, (switch, variable, _) in ENROLLABLE.items():
+        if os.getenv(switch) == "true":
+            enroll(proposal["containerDefinitions"], actor, pinned(actor, os.environ[variable]))
     template = ecs("register-task-definition", "--generate-cli-skeleton", "input")
     proposal = writable(proposal, template)
     import boto3
