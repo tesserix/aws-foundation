@@ -305,3 +305,8 @@ Keep the generated credential in the development runtime secret only.
 The client is limited to the Fe3dr-Onboarding-Agent draft prompt, kitchen
 briefs or a single dish with one inline JPEG, and 384 output tokens on
 vertex-chat. Grants, merchant identity and submission stay in the API.
+
+Production reuses the existing Fe3dr chef-agent machine identity
+`fe3dr-menu-production` for the same bounded drafting operation. The exact
+system prompt selects the docket policy. Existing menu and editor operations
+keep their separate checks. No new client or development credentials are needed.

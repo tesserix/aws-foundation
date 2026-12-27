@@ -234,6 +234,7 @@ test('Fe3dr development accepts only private, structured onboarding drafts', asy
   const { guard } = await import('./controls.mjs');
   const { docketPrompt } = await import('./fe3dr.mjs');
   const actor = 'fe3dr-onboarding-development';
+  const production = "fe3dr-menu-production";
   const brief = {kind:'kitchen',names:['Dal'],notes:''};
   const system = {role:'system',content:docketPrompt};
   const user = data => ({role:'user',content:JSON.stringify(data)});
@@ -246,6 +247,11 @@ test('Fe3dr development accepts only private, structured onboarding drafts', asy
     }}}
   };
   const dish = user({...brief,kind:'dish'});
+  assert.equal(guard(body,production,false),undefined);
+  assert.equal(guard({...body,messages:[system,image,dish]},production,false),undefined);
+  assert.equal(guard(body,production,true),403);
+  assert.equal(guard({...body,messages:[system,user({...brief,grant:{}})]},production,false),403);
+  assert.equal(guard({...body,messages:[system,user({...brief,notes:"user@example.org"})]},production,false),403);
   assert.equal(guard(body,actor,false),undefined);
   assert.equal(guard({...body,messages:[system,image,dish]},actor,false),undefined);
   assert.equal(guard(body,actor,true),403);

@@ -1,4 +1,4 @@
-import { validDocket } from "./fe3dr.mjs";
+import { docketPrompt, validDocket } from "./fe3dr.mjs";
 import { isDeepStrictEqual } from 'node:util';
 import skills from './pawsense-v2.json' with { type: 'json' };
 import assessment from "./pawsense-vet-v2.json" with { type: "json" };
@@ -161,10 +161,6 @@ export function guard(body, actor, browser, version, agentId) {
   )
     return 400;
   let photo = false;
-  const docket = actor === "fe3dr-onboarding-development";
-  if (docket && (browser || !validDocket(body) || personal.test(messages.at(-1).content))) return 403;
-  const menu = actor === "fe3dr-menu-production";
-  if (menu && (browser || model !== 'vertex-chat' || body.stream || body.max_tokens > 384 ||
       body.response_format?.type !== 'json_schema' || !Number.isInteger(body.max_tokens) ||
       messages[0]?.content?.length > 3000 || (!onboarding(messages, body.response_format) && (messages.length !== 3 ||
       messages[0]?.role !== 'system' || typeof messages[0].content !== 'string' ||
