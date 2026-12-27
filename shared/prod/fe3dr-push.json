@@ -1,0 +1,23 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "ecs:RunTask",
+      "Resource": "arn:aws:ecs:ap-south-1:838547582458:task-definition/fe3dr-push-smoke:*",
+      "Condition": {
+        "ArnEquals": {
+          "ecs:cluster": "arn:aws:ecs:ap-south-1:838547582458:cluster/fe3dr-production"
+        },
+        "BoolIfExists": {
+          "ecs:enable-execute-command": "false"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": "ecs:DescribeTasks",
+      "Resource": "arn:aws:ecs:ap-south-1:838547582458:task/fe3dr-production/*"
+    }
+  ]
+}
