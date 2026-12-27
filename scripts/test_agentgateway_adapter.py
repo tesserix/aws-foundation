@@ -72,3 +72,28 @@ class PawSenseEnrollment(unittest.TestCase):
         env["value"] = json.dumps({"existing":current})
         with self.assertRaises(ValueError):
             enroll_pawsense(containers,new)
+
+class GeneralEnrollment(unittest.TestCase):
+    def test_named_actor_added_beside_existing_clients(self):
+        import json
+        from agentgateway_adapter import enroll, ENROLLABLE
+        self.assertEqual(sorted(ENROLLABLE), ["mark8ly-development", "pawsense-api-production"])
+        current, new = "a"*26, "b"*26
+        env = {"name":"MACHINE_CLIENTS","value":json.dumps({"existing":current})}
+        policy = {"rules":[{"allow":"jwt.client_id in ['"+current+"'] && request.method == 'POST'"}]}
+        solo = {"name":"solo","command":["-c",json.dumps({"llm":{"policies":{"authorization":policy}}})]}
+        containers = [solo,{"name":"adapter","environment":[env]}]
+        enroll(containers,"mark8ly-development",new)
+        self.assertEqual(json.loads(env["value"]),{"existing":current,"mark8ly-development":new})
+        self.assertIn("['"+current+"','"+new+"']",solo["command"][1])
+        with self.assertRaises(ValueError):
+            enroll(containers,"unknown-actor","c"*26)
+        with self.assertRaises(ValueError):
+            enroll(containers,"pawsense-api-production",new)
+
+    def test_pinned_ids_match_their_hashes(self):
+        import hashlib
+        from agentgateway_adapter import pinned
+        self.assertEqual(pinned("mark8ly-development","5jtvvsjr0s2gdpjp96jbhshiqk"),"5jtvvsjr0s2gdpjp96jbhshiqk")
+        with self.assertRaises(SystemExit):
+            pinned("mark8ly-development","b"*26)
