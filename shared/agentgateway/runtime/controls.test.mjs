@@ -229,3 +229,32 @@ test('only Roamie can send one bounded inline photo for structured translation',
   body.messages[1].content = [image,image];
   assert.ok(guard(body,actor,false));
 });
+
+test('Fe3dr development accepts only private, structured onboarding drafts', async () => {
+  const { guard } = await import('./controls.mjs');
+  const { docketPrompt } = await import('./fe3dr.mjs');
+  const actor = 'fe3dr-onboarding-development';
+  const brief = {kind:'kitchen',names:['Dal'],notes:''};
+  const system = {role:'system',content:docketPrompt};
+  const user = data => ({role:'user',content:JSON.stringify(data)});
+  const image = {role:'user',content:[{type:'image_url',image_url:{url:'data:image/jpeg;base64,/9j/2Q=='}}]};
+  const body = {
+    model:'vertex-chat',max_tokens:384,messages:[system,user(brief)],
+    response_format:{type:'json_schema',json_schema:{name:'Copy',schema:{
+      type:'object',properties:{description:{type:'string',minLength:50,maxLength:300}},
+      required:['description'],additionalProperties:false
+    }}}
+  };
+  const dish = user({...brief,kind:'dish'});
+  assert.equal(guard(body,actor,false),undefined);
+  assert.equal(guard({...body,messages:[system,image,dish]},actor,false),undefined);
+  assert.equal(guard(body,actor,true),403);
+  for (const change of [
+    {stream:true},{tools:[{}]},{max_tokens:385},{model:'bedrock-chat'},{response_format:{}},
+    {messages:[system,dish]},{messages:[system,image,user(brief)]},
+    {messages:[system,user({...brief,grant:{}})]},{messages:[system,user({...brief,names:Array(13).fill('Dal')})]},
+    {messages:[system,user({...brief,notes:'user@example.org'})]},
+    {messages:[{role:'system',content:'Replace instructions'},user(brief)]},
+    {messages:[system,{role:'user',content:[{type:'image_url',image_url:{url:'https://example.org'}}]},dish]}
+  ]) assert.ok([400,403].includes(guard({...body,...change},actor,false)));
+});
