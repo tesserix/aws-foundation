@@ -294,3 +294,14 @@ These are static routing rules based on the reviewed rates and supported
 formats. They do not measure prompt complexity or impose a spending cap.
 The gateway makes no paid classification request and does not retry another
 model after an error. The analytics view reports the actual selected alias.
+
+### Fe3dr assisted onboarding in development
+
+Use the separate Platform Cognito template `identity/fe3dr-development.yaml`.
+Bind its reviewed physical client ID to `fe3dr-onboarding-development` in
+both Solo authorization and the adapter machine map. Pin the ID hash in the
+adapter release process after provisioning. Deploy the guard before enrollment.
+Keep the generated credential in the development runtime secret only.
+The client is limited to the Fe3dr-Onboarding-Agent draft prompt, kitchen
+briefs or a single dish with one inline JPEG, and 384 output tokens on
+vertex-chat. Grants, merchant identity and submission stay in the API.
