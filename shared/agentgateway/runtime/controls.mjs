@@ -161,6 +161,11 @@ export function guard(body, actor, browser, version, agentId) {
   )
     return 400;
   let photo = false;
+  const menu = actor === "fe3dr-menu-production";
+  const docket = actor === "fe3dr-onboarding-development" ||
+    (menu && messages[0]?.content === docketPrompt);
+  if (docket && (browser || !validDocket(body) || personal.test(messages.at(-1).content))) return 403;
+  if (menu && !docket && (browser || model !== "vertex-chat" || body.stream || body.max_tokens > 384 ||
       body.response_format?.type !== 'json_schema' || !Number.isInteger(body.max_tokens) ||
       messages[0]?.content?.length > 3000 || (!onboarding(messages, body.response_format) && (messages.length !== 3 ||
       messages[0]?.role !== 'system' || typeof messages[0].content !== 'string' ||
