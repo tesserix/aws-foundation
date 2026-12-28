@@ -1,0 +1,30 @@
+name: Verify retired development entry points
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/**'
+      - 'shared/development/retention/**'
+permissions:
+  contents: read
+jobs:
+  retirement:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Prevent reactivation of retired development workflows
+        run: |
+          test ! -e .github/workflows/roamie-dev-sleep.yml
+      - name: Check dev retention boundaries
+        working-directory: shared/development/retention
+        run: |
+          jq -e '
+            (keys | length == 4) and
+            all(keys[]; test("^mark8ly-development-media|^sst-state-|^helivanta-development-tfstate-")) and
+            all(.[] .Rules[]; .Status == "Enabled" and (.Expiration.Days // 3) <= 3 and
+              ((.Filter.Prefix | contains("co-parenting")) | not)) and
+            all(to_entries[] | select(.key | startswith("mark8ly-") | not);
+              all(.value.Rules[]; .Expiration == null or (.Filter.Prefix | length) > 0))
+          ' s3.json
+          jq -e '.rules | length == 1 and .[0].selection.tagStatus == "untagged" and .[0].selection.countNumber == 3' ecr.json

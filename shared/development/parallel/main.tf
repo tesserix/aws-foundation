@@ -1,6 +1,6 @@
 locals {
   prefix   = "/platform/development-next"
-  products = toset(["mark8ly", "roamie", "helivanta"])
+  products = toset(["mark8ly", "helivanta"])
 }
 
 data "aws_caller_identity" "current" {
@@ -12,20 +12,14 @@ data "aws_caller_identity" "current" {
   }
 }
 
-data "external" "provenance" {
-  program = ["bash", "${path.module}/snapshot-provenance.sh"]
-  query   = { snapshot_id = var.seed_snapshot_identifier }
-}
-
-data "aws_db_snapshot" "seed" {
-  db_snapshot_identifier = var.seed_snapshot_identifier
-  snapshot_type          = "manual"
-  include_public         = false
-  include_shared         = false
+# The bootstrapping snapshot has expired. Never recreate this shared database
+# from an empty cluster or allow a different instance to take its place.
+data "aws_db_instance" "existing" {
+  db_instance_identifier = "development-shared-postgres"
   lifecycle {
     postcondition {
-      condition     = data.external.provenance.result.verified == "true" && self.status == "available" && self.encrypted && self.engine == "postgres" && self.port == 5432 && self.engine_version == "17.9" && self.vpc_id == "vpc-00fc458c02b82ce74" && lookup(self.tags, "source-resource-id", "") == "db-INTIDZYQMZQ65HSYHGPVRMOYII" && startswith(self.db_snapshot_arn, "arn:aws:rds:ap-south-1:737498657979:snapshot:development-shared-seed-")
-      error_message = "Use an available encrypted manual snapshot of the exact retained dev source."
+      condition     = self.resource_id == "db-3JVMXNZ43HN2PRVLUOVJWQSAQU" && self.storage_encrypted && !self.publicly_accessible
+      error_message = "Expected the original private, encrypted shared development instance."
     }
   }
 }
@@ -107,17 +101,16 @@ resource "aws_db_parameter_group" "shared" {
 
 resource "aws_db_instance" "shared" {
   identifier                  = "development-shared-postgres"
-  snapshot_identifier         = data.aws_db_snapshot.seed.db_snapshot_arn
   engine                      = "postgres"
-  engine_version              = data.aws_db_snapshot.seed.engine_version
+  engine_version              = "17.9"
   port                        = 5432
   instance_class              = "db.t4g.micro"
   availability_zone           = "ap-south-1c"
-  allocated_storage           = data.aws_db_snapshot.seed.allocated_storage
-  max_allocated_storage       = data.aws_db_snapshot.seed.allocated_storage
+  allocated_storage           = 20
+  max_allocated_storage       = 20
   storage_type                = "gp3"
   storage_encrypted           = true
-  kms_key_id                  = data.aws_db_snapshot.seed.kms_key_id
+  kms_key_id                  = "arn:aws:kms:ap-south-1:737498657979:key/d5896e6c-7fa7-4b2f-98b9-623987559fc9"
   manage_master_user_password = true
   publicly_accessible         = false
   multi_az                    = false
@@ -136,7 +129,7 @@ resource "aws_db_instance" "shared" {
   lifecycle {
     prevent_destroy = true
     # AWS maintains minor patches after the verified snapshot establishes the initial version.
-    ignore_changes = [engine_version]
+    ignore_changes = [engine_version, snapshot_identifier]
   }
 }
 
@@ -148,7 +141,7 @@ locals {
     resource-id       = aws_db_instance.shared.resource_id
     security-group-id = aws_security_group.database.id
     admin-secret-arn  = aws_db_instance.shared.master_user_secret[0].secret_arn
-    connection-budget = jsonencode({ mark8ly = 20, roamie = 8, helivanta = 8 })
+    connection-budget = jsonencode({ mark8ly = 20, helivanta = 8 })
   }
 }
 

@@ -42,24 +42,8 @@ resource "aws_secretsmanager_secret" "master" {
   lifecycle { prevent_destroy = true }
 }
 
-resource "aws_db_snapshot" "final" {
-  db_instance_identifier = "development-dbinstance"
-  db_snapshot_identifier = "development-mark8ly-final-20261208-091721"
-  tags = {
-    purpose            = "legacy-mark8ly-recovery"
-    source-resource-id = "db-INTIDZYQMZQ65HSYHGPVRMOYII"
-  }
-  lifecycle { prevent_destroy = true }
-}
-
-import {
-  to = aws_db_snapshot.final
-  id = "development-mark8ly-final-20261208-091721"
-}
-
 output "retained_recovery" {
   value = {
-    snapshot          = aws_db_snapshot.final.id
     master_secret_arn = aws_secretsmanager_secret.master.arn
     required_kms_key  = "d5896e6c-7fa7-4b2f-98b9-623987559fc9"
   }
