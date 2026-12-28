@@ -37,18 +37,6 @@ locals {
       services = ["arn:aws:ecs:ap-south-1:737498657979:service/mark8ly-development-ClusterCluster-hetksbrd/Backend"]
       scaling  = ["arn:aws:application-autoscaling:ap-south-1:737498657979:scalable-target/0ec50d83cf8bede64d748daa142987089155"]
     }
-    roamie = {
-      subject = "repo:tesserix@263674381/aws-foundation@1487723365:ref:refs/heads/main"
-      services = [
-        for name in ["Media", "ReminderWorker"] : "arn:aws:ecs:ap-south-1:737498657979:service/roamie-development-ClusterCluster-cdnsmxwn/${name}"
-      ]
-      scaling = ["arn:aws:application-autoscaling:ap-south-1:737498657979:scalable-target/0ec540f3670b584b4141a21664d7750f2e82", "arn:aws:application-autoscaling:ap-south-1:737498657979:scalable-target/0ec5c0cdf7e71ddb45cb92ae4c9cbb92fdc9"]
-    }
-    homechef = {
-      subject  = "repo:tesserix/Home-Chef-App:environment:development-runtime"
-      services = ["arn:aws:ecs:ap-south-1:737498657979:service/homechef-development/homechef-development"]
-      scaling  = []
-    }
     helivanta = {
       subject  = "repo:tesserix@263674381/helivanta@1305713243:environment:development-runtime"
       services = []
