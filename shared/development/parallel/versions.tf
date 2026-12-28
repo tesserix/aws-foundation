@@ -22,7 +22,3 @@ provider "aws" {
     tags = { "managed-by" = "terraform", stack = "parallel-development", environment = "development" }
   }
 }
-variable "seed_snapshot_identifier" {
-  description = "Verified encrypted manual snapshot of the retained Mark8ly development database"
-  type        = string
-}

@@ -1,0 +1,207 @@
+{
+  "mark8ly-development-mediabucket-wcasouak": {
+    "Rules": [
+      {
+        "ID": "dev-uploads",
+        "Status": "Enabled",
+        "Filter": {
+          "Prefix": ""
+        },
+        "Expiration": {
+          "Days": 3
+        },
+        "NoncurrentVersionExpiration": {
+          "NoncurrentDays": 1
+        },
+        "AbortIncompleteMultipartUpload": {
+          "DaysAfterInitiation": 3
+        }
+      },
+      {
+        "ID": "expired-markers",
+        "Status": "Enabled",
+        "Filter": {
+          "Prefix": ""
+        },
+        "Expiration": {
+          "ExpiredObjectDeleteMarker": true
+        }
+      }
+    ]
+  },
+  "mark8ly-development-mediaprivatebucket-bdetzwxk": {
+    "Rules": [
+      {
+        "ID": "dev-uploads",
+        "Status": "Enabled",
+        "Filter": {
+          "Prefix": ""
+        },
+        "Expiration": {
+          "Days": 3
+        },
+        "NoncurrentVersionExpiration": {
+          "NoncurrentDays": 1
+        },
+        "AbortIncompleteMultipartUpload": {
+          "DaysAfterInitiation": 3
+        }
+      },
+      {
+        "ID": "expired-markers",
+        "Status": "Enabled",
+        "Filter": {
+          "Prefix": ""
+        },
+        "Expiration": {
+          "ExpiredObjectDeleteMarker": true
+        }
+      }
+    ]
+  },
+  "sst-state-nxctbernenoa": {
+    "Rules": [
+      {
+        "ID": "dev-uploads",
+        "Status": "Enabled",
+        "Filter": {
+          "Prefix": ""
+        },
+        "NoncurrentVersionExpiration": {
+          "NoncurrentDays": 3
+        },
+        "AbortIncompleteMultipartUpload": {
+          "DaysAfterInitiation": 3
+        }
+      },
+      {
+        "ID": "dev-eventlog-",
+        "Status": "Enabled",
+        "Filter": {
+          "Prefix": "eventlog/"
+        },
+        "Expiration": {
+          "Days": 3
+        }
+      },
+      {
+        "ID": "dev-update-",
+        "Status": "Enabled",
+        "Filter": {
+          "Prefix": "update/"
+        },
+        "Expiration": {
+          "Days": 3
+        }
+      },
+      {
+        "ID": "dev-snapshot-",
+        "Status": "Enabled",
+        "Filter": {
+          "Prefix": "snapshot/"
+        },
+        "Expiration": {
+          "Days": 3
+        }
+      },
+      {
+        "ID": "dev-mark8ly-deploy-diagnostics-",
+        "Status": "Enabled",
+        "Filter": {
+          "Prefix": "mark8ly/deploy-diagnostics/"
+        },
+        "Expiration": {
+          "Days": 3
+        }
+      },
+      {
+        "ID": "dev-app-roamie-",
+        "Status": "Enabled",
+        "Filter": {
+          "Prefix": "app/roamie/"
+        },
+        "Expiration": {
+          "Days": 3
+        }
+      }
+    ]
+  },
+  "helivanta-development-tfstate-737498657979": {
+    "Rules": [
+      {
+        "ID": "dev-recovery-20261228-",
+        "Status": "Enabled",
+        "Filter": {
+          "Prefix": "recovery/20261228/"
+        },
+        "Expiration": {
+          "Days": 3
+        },
+        "NoncurrentVersionExpiration": {
+          "NoncurrentDays": 1
+        },
+        "AbortIncompleteMultipartUpload": {
+          "DaysAfterInitiation": 3
+        }
+      },
+      {
+        "ID": "dev-homechef-development-",
+        "Status": "Enabled",
+        "Filter": {
+          "Prefix": "homechef/development/"
+        },
+        "Expiration": {
+          "Days": 3
+        },
+        "NoncurrentVersionExpiration": {
+          "NoncurrentDays": 1
+        },
+        "AbortIncompleteMultipartUpload": {
+          "DaysAfterInitiation": 3
+        }
+      },
+      {
+        "ID": "dev-products-roamie-development-",
+        "Status": "Enabled",
+        "Filter": {
+          "Prefix": "products/roamie/development/"
+        },
+        "Expiration": {
+          "Days": 3
+        },
+        "NoncurrentVersionExpiration": {
+          "NoncurrentDays": 1
+        },
+        "AbortIncompleteMultipartUpload": {
+          "DaysAfterInitiation": 3
+        }
+      },
+      {
+        "ID": "dev-helivanta-",
+        "Status": "Enabled",
+        "Filter": {
+          "Prefix": "helivanta/"
+        },
+        "NoncurrentVersionExpiration": {
+          "NoncurrentDays": 3
+        },
+        "AbortIncompleteMultipartUpload": {
+          "DaysAfterInitiation": 3
+        }
+      },
+      {
+        "ID": "dev-products-helivanta-",
+        "Status": "Enabled",
+        "Filter": {
+          "Prefix": "products/helivanta/"
+        },
+        "NoncurrentVersionExpiration": {
+          "NoncurrentDays": 3
+        },
+        "AbortIncompleteMultipartUpload": {
+          "DaysAfterInitiation": 3
+        }
+      }
+    ]
+  }
+}
