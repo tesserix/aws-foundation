@@ -62,10 +62,12 @@ module "github_development" {
   source       = "../modules/github-deploy"
   providers    = { aws = aws.development }
   github_org   = local.github_org
-  repos        = ["mark8ly", "roamie"]
+  repos        = ["mark8ly", "roamie", "kora"]
   environments = ["development"]
+  # Same GitHub repository (id 1387237581) before and after its rename to kora.
   repository_subject_prefixes = {
     roamie = "repo:tesserix@263674381/roamie@1387237581"
+    kora   = "repo:tesserix@263674381/kora@1387237581"
   }
 }
 

@@ -9,7 +9,11 @@ resource "aws_iam_role" "roamie_deploy" {
       Action    = "sts:AssumeRoleWithWebIdentity"
       Condition = { StringEquals = {
         "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
-        "token.actions.githubusercontent.com:sub" = "repo:tesserix@263674381/roamie@1387237581:environment:production"
+        "token.actions.githubusercontent.com:sub" = [
+          # Same repository (id 1387237581) before and after its rename to kora.
+          "repo:tesserix@263674381/roamie@1387237581:environment:production",
+          "repo:tesserix@263674381/kora@1387237581:environment:production",
+        ]
       } }
     }]
   })
