@@ -62,8 +62,11 @@ module "github_development" {
   source       = "../modules/github-deploy"
   providers    = { aws = aws.development }
   github_org   = local.github_org
-  repos        = ["mark8ly"]
+  repos        = ["mark8ly", "roamie"]
   environments = ["development"]
+  repository_subject_prefixes = {
+    roamie = "repo:tesserix@263674381/roamie@1387237581"
+  }
 }
 
 module "github_platform" {
@@ -139,4 +142,31 @@ output "development_dns_name_servers" {
   value = aws_route53_zone.development_dns.name_servers
 }
 
+# Roamie's existing production API resolves through Cloudflare's wildcard.
+# A sibling dev- hostname avoids creating an empty nonterminal at that API name.
+resource "aws_route53_zone" "roamie_development_dns" {
+  provider = aws.development
+  name     = "dev-roamie-api.tesserix.app"
+  tags     = { product = "roamie", environment = "development" }
+  lifecycle { prevent_destroy = true }
+}
+
+output "roamie_development_dns_name_servers" {
+  value = aws_route53_zone.roamie_development_dns.name_servers
+}
+
+output "roamie_development_dns_zone_id" {
+  value = aws_route53_zone.roamie_development_dns.zone_id
+}
+
 provider "cloudflare" {}
+
+resource "cloudflare_dns_record" "roamie_development_delegation" {
+  for_each = toset(["0", "1", "2", "3"])
+  zone_id  = "5db381ab8d920d8f48f40b1b950beb79"
+  name     = aws_route53_zone.roamie_development_dns.name
+  type     = "NS"
+  content  = sort(aws_route53_zone.roamie_development_dns.name_servers)[tonumber(each.key)]
+  ttl      = 3600
+  proxied  = false
+}
