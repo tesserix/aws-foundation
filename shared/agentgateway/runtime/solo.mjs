@@ -12,11 +12,12 @@ import { pathToFileURL } from 'node:url';
 import { defaultProvider } from '@aws-sdk/credential-provider-node';
 import { createFederatedAuth, proxyVertex, validateRequest } from './vertex.mjs';
 
-import { aliases, vertexModels, pricing, agentRoute } from './models.mjs';
+import { aliases, marketingProfiles, vertexModels, pricing, agentRoute } from './models.mjs';
 
 let auth;
 const upstream = 'http://127.0.0.1:4000/v1/chat/completions';
 const chat = { models: [...aliases, 'auto'], maxTokens: 4096 };
+const marketingChat = { ...chat, models: [...chat.models, ...Object.keys(marketingProfiles)] };
 const vertex = {
   models: vertexModels,
   maxTokens: 4096,
@@ -47,7 +48,7 @@ async function* meter(source, event) {
     if (![input, output].every(n => Number.isSafeInteger(n) && n >= 0)) return;
     event.inputTokens = input;
     event.outputTokens = output;
-    const provider = (event.model === 'bedrock-gpt-oss-120b' || event.model.startsWith('roamie-india-') || event.model.startsWith('pawsense-india-')) ? 'bedrock' : 'openai';
+    const provider = (event.model === 'bedrock-chat' || Object.hasOwn(marketingProfiles, event.model) || event.model === 'bedrock-gpt-oss-120b' || event.model.startsWith('roamie-india-') || event.model.startsWith('pawsense-india-')) ? 'bedrock' : 'openai';
     const rate = pricing(provider, model).usdPerMillion;
     if (rate) event.estimatedUsd = (input * rate.input + output * rate.output) / 1e6;
   } catch {
@@ -219,7 +220,9 @@ export function handler(
           signal: abort.signal,
         });
       } else {
-        const body = validateRequest(event, chat);
+        const marketing = eventLog.actor === 'mothersden-marketing-production';
+        const body = validateRequest(event, marketing ? marketingChat : chat);
+        if (marketing && body.model === 'auto') return res.writeHead(403).end();
         if (body.model === 'auto' && eventLog.actor !== 'pawsense-api-production') {
           body.model = agentRoute(body);
           eventLog.routing = 'auto';
@@ -333,7 +336,7 @@ export function handler(
           : 'application/json',
       );
       const stream = Readable.fromWeb(response.body);
-      if (['roamie-api-production','pawsense-api-production'].includes(eventLog.actor) && !speech && !internal) {
+      if (['roamie-api-production','pawsense-api-production','mothersden-marketing-production'].includes(eventLog.actor) && !speech && !internal) {
         await pipeline(stream, source => meter(source, eventLog), res, { signal: abort.signal });
       } else {
         await pipeline(stream, res, { signal: abort.signal });

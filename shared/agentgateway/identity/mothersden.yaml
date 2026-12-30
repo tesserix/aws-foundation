@@ -1,0 +1,17 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Dedicated Mothers Den production text-only marketing agent
+Resources:
+  Client:
+    Type: AWS::Cognito::UserPoolClient
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolId: ap-south-1_aOLumCLlG
+      ClientName: mothersden-marketing-production
+      GenerateSecret: true
+      ExplicitAuthFlows: [ALLOW_REFRESH_TOKEN_AUTH]
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [client_credentials]
+      AllowedOAuthScopes: [agentgateway/invoke]
+      AccessTokenValidity: 30
+      TokenValidityUnits: {AccessToken: minutes}

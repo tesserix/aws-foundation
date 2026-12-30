@@ -14,6 +14,8 @@ PREFIX = "916521377677.dkr.ecr.ap-south-1.amazonaws.com/agentgateway-adapter@sha
 # Actor -> (workflow switch, repository variable holding the client ID, SHA-256 of that ID).
 # The hash pins the reviewed ID, so changing the variable alone cannot enroll another client.
 ENROLLABLE = {
+    "mothersden-marketing-production": ("ENROLL_MOTHERSDEN", "MOTHERSDEN_CLIENT",
+                                      "4a6f7d91ba584d8d024b35a32aa96d06c66c4c8c421ce055a08265e54ed934ff"),
     "pawsense-api-production": ("ENROLL_PAWSENSE", "PAWSENSE_CLIENT",
                                 "3ba8eb09dbd17033f6f18a164966bf4d66be7ae3493f94d1faca583e442cf802"),
     "mark8ly-development": ("ENROLL_MARK8LY_DEVELOPMENT", "MARK8LY_DEVELOPMENT_CLIENT",
