@@ -18,6 +18,8 @@ ENROLLABLE = {
                                 "3ba8eb09dbd17033f6f18a164966bf4d66be7ae3493f94d1faca583e442cf802"),
     "mark8ly-development": ("ENROLL_MARK8LY_DEVELOPMENT", "MARK8LY_DEVELOPMENT_CLIENT",
                             "711236246b72d3d062c6c24d0ad1cfc0f3dd98a6bbdb1ead73891abc588db2bd"),
+    "kora-api-development": ("ENROLL_KORA_DEVELOPMENT", "KORA_DEVELOPMENT_CLIENT",
+                             "ae0d2d616f5a334a32a7ad04329bba94050fff44762b2cccc2462ada67f2f890"),
 }
 
 
