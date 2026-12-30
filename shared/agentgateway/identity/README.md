@@ -40,15 +40,15 @@ on port 443 through the regional WAF. Browser GET requests require Cognito.
 Model POSTs require an approved machine token. The GitHub publisher
 has a separate switch for port 8443. Keep the probe addresses for staging.
 
-### Roamie development API
+### Kora development API
 
-Same shape as production, in its own stack so the two never share a lifecycle.
-Render `tesserix-roamie-api-client-development` with
+Same shape as production but under the Kora name, in its own stack so the two never share a lifecycle.
+Render `tesserix-kora-api-client-development` with
 `python3 clients.py --development-api` in Platform (916521377677, ap-south-1),
 then seed it with `uv run --no-project --with boto3 python initialize_api.py development`.
-The reader `roamie-development-gateway-reader` accepts only the development
-account's `roamie-development-api` role. Add the ApiClient ID as
-`clients["roamie-api-development"]` in the Solo deployment. Development calls
+The reader `kora-development-gateway-reader` accepts only the development
+account's `kora-development-api` role. Add the ApiClient ID as
+`clients["kora-api-development"]` in the Solo deployment. Development calls
 use the same gateway, quotas and model billing as production.
 
 ### Roamie production API

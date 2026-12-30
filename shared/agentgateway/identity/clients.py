@@ -29,19 +29,20 @@ def template():
     return {"Resources": resources}
 
 
-API_ACCOUNTS = {"production": "838547582458", "development": "737498657979"}
+# Stage -> (account, product name). Production keeps its pre-rename names until its migration.
+API_STAGES = {"production": ("838547582458", "roamie"), "development": ("737498657979", "kora")}
 
 
 def api_template(stage="production"):
     # Separate lifecycle from the ten existing specialist clients.
-    account = API_ACCOUNTS[stage]
+    account, product = API_STAGES[stage]
     props = dict(template()["Resources"]["RoamieTripManager"]["Properties"])
-    props["ClientName"] = "roamie-api-" + stage
+    props["ClientName"] = f"{product}-api-{stage}"
     trust = {
         "Effect": "Allow", "Action": "sts:AssumeRole",
         "Principal": {"AWS": f"arn:aws:iam::{account}:root"},
         "Condition": {"ArnEquals": {
-            "aws:PrincipalArn": f"arn:aws:iam::{account}:role/roamie-{stage}-api"
+            "aws:PrincipalArn": f"arn:aws:iam::{account}:role/{product}-{stage}-api"
         }},
     }
     read = {
@@ -53,10 +54,10 @@ def api_template(stage="production"):
         "Credential": {
             "Type": "AWS::SecretsManager::Secret",
             "DeletionPolicy": "Retain", "UpdateReplacePolicy": "Retain",
-            "Properties": {"Name": f"platform/agents/{stage}/roamie-api-{stage}"},
+            "Properties": {"Name": f"platform/agents/{stage}/{product}-api-{stage}"},
         },
         "Reader": {"Type": "AWS::IAM::Role", "Properties": {
-            "RoleName": f"roamie-{stage}-gateway-reader",
+            "RoleName": f"{product}-{stage}-gateway-reader",
             "AssumeRolePolicyDocument": {"Version": "2012-10-17", "Statement": [trust]},
             "Policies": [{"PolicyName": "ReadGatewayCredential", "PolicyDocument": {
                 "Version": "2012-10-17", "Statement": [read],

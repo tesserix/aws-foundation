@@ -4,7 +4,8 @@ import sys
 
 import boto3
 
-STACKS = {"production": "tesserix-roamie-api-client", "development": "tesserix-roamie-api-client-development"}
+STACKS = {"production": "tesserix-roamie-api-client", "development": "tesserix-kora-api-client-development"}
+PRODUCTS = {"production": "roamie", "development": "kora"}
 
 
 def main(stage="production"):
@@ -21,7 +22,7 @@ def main(stage="production"):
     client = cognito.describe_user_pool_client(
         UserPoolId="ap-south-1_aOLumCLlG", ClientId=resources["ApiClient"]
     )["UserPoolClient"]
-    name = "roamie-api-" + stage
+    name = f"{PRODUCTS[stage]}-api-{stage}"
     if (client["ClientName"] != name or client["AllowedOAuthScopes"] != ["agentgateway/invoke"]
             or client["AllowedOAuthFlows"] != ["client_credentials"]):
         raise SystemExit("Unexpected application client")

@@ -21,15 +21,15 @@ class Clients(unittest.TestCase):
     def test_development_api_is_scoped_to_the_development_role(self):
         from clients import api_template
         resources = api_template("development")["Resources"]
-        self.assertEqual(resources["ApiClient"]["Properties"]["ClientName"], "roamie-api-development")
+        self.assertEqual(resources["ApiClient"]["Properties"]["ClientName"], "kora-api-development")
         self.assertEqual(resources["Credential"]["Properties"]["Name"],
-                         "platform/agents/development/roamie-api-development")
+                         "platform/agents/development/kora-api-development")
         role = resources["Reader"]["Properties"]
-        self.assertEqual(role["RoleName"], "roamie-development-gateway-reader")
+        self.assertEqual(role["RoleName"], "kora-development-gateway-reader")
         trust = role["AssumeRolePolicyDocument"]["Statement"][0]
         self.assertEqual(trust["Principal"], {"AWS": "arn:aws:iam::737498657979:root"})
         self.assertEqual(trust["Condition"]["ArnEquals"]["aws:PrincipalArn"],
-                         "arn:aws:iam::737498657979:role/roamie-development-api")
+                         "arn:aws:iam::737498657979:role/kora-development-api")
         self.assertNotIn("838547582458", json.dumps(resources))
 
     def test_only_gateway_clients(self):
