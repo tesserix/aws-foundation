@@ -1,7 +1,7 @@
 import { startCameraRoutes } from './catalog.mjs';
 // ECS shares localhost between the policy gateway and this adapter.
 import { allowChatOrigin } from './cors.mjs';
-import { machine, audit, admin, capacity, guard, validSpeech } from './controls.mjs';
+import { machine, audit, admin, capacity, guard, validSpeech, KORA_ACTORS } from './controls.mjs';
 import { manage, verifiedBrowser } from './management.mjs';
 import { liveCatalog } from './live-catalog.mjs';
 import { consoleGet, record } from './console.mjs';
@@ -167,7 +167,7 @@ export function handler(
             Object.assign(eventLog, {productId:'pawsense',agentId:req.headers['x-agent-id'],
               agentVersion:req.headers['x-agent-version'],agentRunId:run});
           }
-          if (speech && actor !== 'roamie-api-production') return res.writeHead(403).end();
+          if (speech && !KORA_ACTORS.has(actor)) return res.writeHead(403).end();
         }
         if (res.destroyed) return;
         const release = enter(eventLog.actor);
@@ -261,7 +261,7 @@ export function handler(
         ) {
           return res.writeHead(400).end();
         }
-        if (eventLog.actor === 'roamie-api-production' &&
+        if (KORA_ACTORS.has(eventLog.actor) &&
             body.messages[1]?.content?.[0]?.type === 'image_url') {
           eventLog.operation = 'camera';
           const cameraRoutes = {

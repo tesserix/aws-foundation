@@ -7,6 +7,9 @@ import { CognitoJwtVerifier } from 'aws-jwt-verify';
 import { randomUUID, createHash } from 'node:crypto';
 
 let verifier;
+// Kora's production and development APIs share Roamie's audio, photo and speech access.
+export const KORA_ACTORS = new Set(['roamie-api-production', 'kora-api-development']);
+
 export async function machine(bearer) {
   if (!/^Bearer [^ ]+$/i.test(bearer)) return;
   const clients = JSON.parse(process.env.MACHINE_CLIENTS ?? '{}');
@@ -196,7 +199,7 @@ export function guard(body, actor, browser, version, agentId) {
             jpeg.at(-2) !== 255 || jpeg.at(-1) !== 217) return 400;
         continue;
       }
-      if (browser || actor !== 'roamie-api-production' || messages.length !== 2 ||
+      if (browser || !KORA_ACTORS.has(actor) || messages.length !== 2 ||
           messages[0]?.role !== 'system' || m.role !== 'user' || Object.keys(m).length !== 2 ||
           m.content.length !== 2) return 400;
       const [audio, context] = m.content;
@@ -236,7 +239,7 @@ export function guard(body, actor, browser, version, agentId) {
       return 400;
   }
   if (
-    actor === 'roamie-api-production' &&
+    KORA_ACTORS.has(actor) &&
     (model !== 'vertex-chat' ||
       body.stream ||
       body.max_tokens > (photo ? 4096 : 2048) ||
