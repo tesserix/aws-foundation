@@ -14,6 +14,10 @@ on:
         description: Add the pinned mark8ly development client to both gateway checks
         type: boolean
         default: false
+      enroll_roamie_development:
+        description: Add the pinned Kora development API client to both gateway checks
+        type: boolean
+        default: false
       current:
         description: Expected current adapter digest without sha256 prefix
         required: true
@@ -30,6 +34,8 @@ env:
   PAWSENSE_CLIENT: ${{ vars.PAWSENSE_PRODUCTION_CLIENT_ID }}
   ENROLL_MARK8LY_DEVELOPMENT: ${{ inputs.enroll_mark8ly_development }}
   MARK8LY_DEVELOPMENT_CLIENT: ${{ vars.MARK8LY_DEVELOPMENT_CLIENT_ID }}
+  ENROLL_ROAMIE_DEVELOPMENT: ${{ inputs.enroll_roamie_development }}
+  ROAMIE_DEVELOPMENT_CLIENT: ${{ vars.ROAMIE_DEVELOPMENT_CLIENT_ID }}
 jobs:
   publish:
     if: github.ref == 'refs/heads/main' && github.repository == 'tesserix/aws-foundation' && inputs.authorization == github.sha
@@ -81,7 +87,7 @@ jobs:
           active=$(python3 scripts/agentgateway_adapter.py plan "$CURRENT" "${image#sha256:}")
           echo "active=$active" >> "$GITHUB_OUTPUT"
           echo "digest=${image#sha256:}" >> "$GITHUB_OUTPUT"
-          echo "Adapter (PawSense enrollment $ENROLL_PAWSENSE, mark8ly development enrollment $ENROLL_MARK8LY_DEVELOPMENT) on $active from sha256:$CURRENT to $image" >> "$GITHUB_STEP_SUMMARY"
+          echo "Adapter (PawSense enrollment $ENROLL_PAWSENSE, mark8ly development enrollment $ENROLL_MARK8LY_DEVELOPMENT, Kora development enrollment $ENROLL_ROAMIE_DEVELOPMENT) on $active from sha256:$CURRENT to $image" >> "$GITHUB_STEP_SUMMARY"
   deploy:
     needs: publish
     runs-on: ubuntu-24.04

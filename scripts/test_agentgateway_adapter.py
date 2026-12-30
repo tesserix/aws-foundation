@@ -77,7 +77,7 @@ class GeneralEnrollment(unittest.TestCase):
     def test_named_actor_added_beside_existing_clients(self):
         import json
         from agentgateway_adapter import enroll, ENROLLABLE
-        self.assertEqual(sorted(ENROLLABLE), ["mark8ly-development", "pawsense-api-production"])
+        self.assertEqual(sorted(ENROLLABLE), ["mark8ly-development", "pawsense-api-production", "roamie-api-development"])
         current, new = "a"*26, "b"*26
         env = {"name":"MACHINE_CLIENTS","value":json.dumps({"existing":current})}
         policy = {"rules":[{"allow":"jwt.client_id in ['"+current+"'] && request.method == 'POST'"}]}
@@ -95,5 +95,6 @@ class GeneralEnrollment(unittest.TestCase):
         import hashlib
         from agentgateway_adapter import pinned
         self.assertEqual(pinned("mark8ly-development","5jtvvsjr0s2gdpjp96jbhshiqk"),"5jtvvsjr0s2gdpjp96jbhshiqk")
+        self.assertEqual(pinned("roamie-api-development","3vf6ncktr8d51ggam9496riuo1"),"3vf6ncktr8d51ggam9496riuo1")
         with self.assertRaises(SystemExit):
             pinned("mark8ly-development","b"*26)
