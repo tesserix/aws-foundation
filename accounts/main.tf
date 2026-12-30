@@ -170,3 +170,25 @@ resource "cloudflare_dns_record" "roamie_development_delegation" {
   ttl      = 3600
   proxied  = false
 }
+
+# Kora development API; replaces dev-roamie-api once the kora dev stack is live.
+resource "aws_route53_zone" "kora_development_dns" {
+  provider = aws.development
+  name     = "dev-kora-api.tesserix.app"
+  tags     = { product = "kora", environment = "development" }
+  lifecycle { prevent_destroy = true }
+}
+
+output "kora_development_dns_zone_id" {
+  value = aws_route53_zone.kora_development_dns.zone_id
+}
+
+resource "cloudflare_dns_record" "kora_development_delegation" {
+  for_each = toset(["0", "1", "2", "3"])
+  zone_id  = "5db381ab8d920d8f48f40b1b950beb79"
+  name     = aws_route53_zone.kora_development_dns.name
+  type     = "NS"
+  content  = sort(aws_route53_zone.kora_development_dns.name_servers)[tonumber(each.key)]
+  ttl      = 3600
+  proxied  = false
+}
