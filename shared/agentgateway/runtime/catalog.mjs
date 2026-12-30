@@ -2,7 +2,7 @@
 import { pathToFileURL } from 'node:url';
 import routes from './models.json' with { type: 'json' };
 
-import { cameraProfiles } from './models.mjs';
+import { cameraProfiles, marketingProfiles } from './models.mjs';
 
 export function additions(existing, current = {}) {
   const models = [];
@@ -27,7 +27,7 @@ export function additions(existing, current = {}) {
     }
   }
   // No invented prices. Leave provider-specific rates to the reviewed billing catalog.
-  for (const [name, model] of Object.entries(cameraProfiles)) {
+  for (const [name, model] of Object.entries({...cameraProfiles, ...marketingProfiles})) {
     const row = existing.find(item => item.id === name);
     if (row?.value && (row.value.params?.model !== model || row.value.params.awsRegion !== 'ap-south-1'))
       throw Error('Unexpected India camera profile');
@@ -83,7 +83,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 // Never change unrelated routes, existing bindings, credentials or pricing.
 export async function ensureCameraRoutes(store = resources) {
   const expected = additions([]).models.filter(m =>
-    m.name === 'vertex-flash' || m.name === 'bedrock-gpt-oss-120b' || Object.hasOwn(cameraProfiles, m.name));
+    m.name === 'vertex-flash' || m.name === 'bedrock-gpt-oss-120b' || Object.hasOwn(cameraProfiles, m.name) || Object.hasOwn(marketingProfiles, m.name));
   async function missing() {
     const rows = await store('llm.model');
     if (!Array.isArray(rows)) throw Error('Missing gateway catalog');

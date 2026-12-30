@@ -520,3 +520,34 @@ test('PawSense confines six stills to the consented routes and fails over once',
   }
   assert.doesNotMatch(JSON.stringify(events),/9j\/2Q|Review six|Bearer pet/);
 });
+
+test('Mothers Den has bounded text-only access to its four routes', async t => {
+  let actor = 'mothersden-marketing-production';
+  const calls = [];
+  const server = createServer(createHandler(false, async (_, options) => {
+    calls.push(JSON.parse(options.body).model);
+    return new Response('{}');
+  }, undefined, undefined, async () => actor, () => {}));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const send = async (model, more = {}) => {
+    const response = await fetch('http://127.0.0.1:' + server.address().port + '/v1/chat/completions', {
+      method: 'POST', headers: {authorization:'Bearer fixture','content-type':'application/json'},
+      body: JSON.stringify({model, max_tokens:800, messages:[
+        {role:'system', content:'Edit a promotion.'}, {role:'user', content:'Dinner for two.'}
+      ], ...more})
+    });
+    await response.text();
+    return response.status;
+  };
+  const routes = ['bedrock-chat','vertex-chat','mothersden-openai','mothersden-claude'];
+  for (const name of routes) assert.equal(await send(name), 200);
+  for (const name of ['auto','vertex-flash','bedrock-kimi-k2-5']) assert.equal(await send(name), 403);
+  for (const params of [{max_tokens:801},{stream:true},{messages:[{role:'user',content:'hello'}]},
+    {messages:[{role:'system',content:'Write'},{role:'user',content:'person@example.test'}]}])
+    assert.equal(await send('bedrock-chat',params),403);
+  actor = 'probe';
+  assert.equal(await send('mothersden-claude'),400);
+  assert.equal(await send('mothersden-openai'),400);
+  assert.deepEqual(calls,routes);
+});

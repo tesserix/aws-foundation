@@ -160,6 +160,13 @@ export function guard(body, actor, browser, version, agentId) {
     (!Number.isFinite(temperature) || temperature < 0 || temperature > 2)
   )
     return 400;
+  if (actor === 'mothersden-marketing-production') {
+    if (browser || !['bedrock-chat','vertex-chat','mothersden-claude','mothersden-openai'].includes(model) ||
+        body.stream || body.max_tokens > 800 || messages.length !== 2 ||
+        messages[0]?.role !== 'system' || messages[1]?.role !== 'user' ||
+        messages.some(m => typeof m.content !== 'string' || personal.test(m.content)) ||
+        Buffer.byteLength(JSON.stringify(messages)) > 24576) return 403;
+  }
   let photo = false;
   const menu = actor === "fe3dr-menu-production";
   const docket = actor === "fe3dr-onboarding-development" ||

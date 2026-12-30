@@ -77,7 +77,7 @@ class GeneralEnrollment(unittest.TestCase):
     def test_named_actor_added_beside_existing_clients(self):
         import json
         from agentgateway_adapter import enroll, ENROLLABLE
-        self.assertEqual(sorted(ENROLLABLE), ["kora-api-development", "mark8ly-development", "pawsense-api-production"])
+        self.assertEqual(sorted(ENROLLABLE), ["kora-api-development", "mark8ly-development", "mothersden-marketing-production", "pawsense-api-production"])
         current, new = "a"*26, "b"*26
         env = {"name":"MACHINE_CLIENTS","value":json.dumps({"existing":current})}
         policy = {"rules":[{"allow":"jwt.client_id in ['"+current+"'] && request.method == 'POST'"}]}
