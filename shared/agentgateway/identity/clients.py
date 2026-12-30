@@ -29,15 +29,19 @@ def template():
     return {"Resources": resources}
 
 
-def api_template():
+API_ACCOUNTS = {"production": "838547582458", "development": "737498657979"}
+
+
+def api_template(stage="production"):
     # Separate lifecycle from the ten existing specialist clients.
+    account = API_ACCOUNTS[stage]
     props = dict(template()["Resources"]["RoamieTripManager"]["Properties"])
-    props["ClientName"] = "roamie-api-production"
+    props["ClientName"] = "roamie-api-" + stage
     trust = {
         "Effect": "Allow", "Action": "sts:AssumeRole",
-        "Principal": {"AWS": "arn:aws:iam::838547582458:root"},
+        "Principal": {"AWS": f"arn:aws:iam::{account}:root"},
         "Condition": {"ArnEquals": {
-            "aws:PrincipalArn": "arn:aws:iam::838547582458:role/roamie-production-api"
+            "aws:PrincipalArn": f"arn:aws:iam::{account}:role/roamie-{stage}-api"
         }},
     }
     read = {
@@ -49,10 +53,10 @@ def api_template():
         "Credential": {
             "Type": "AWS::SecretsManager::Secret",
             "DeletionPolicy": "Retain", "UpdateReplacePolicy": "Retain",
-            "Properties": {"Name": "platform/agents/production/roamie-api-production"},
+            "Properties": {"Name": f"platform/agents/{stage}/roamie-api-{stage}"},
         },
         "Reader": {"Type": "AWS::IAM::Role", "Properties": {
-            "RoleName": "roamie-production-gateway-reader",
+            "RoleName": f"roamie-{stage}-gateway-reader",
             "AssumeRolePolicyDocument": {"Version": "2012-10-17", "Statement": [trust]},
             "Policies": [{"PolicyName": "ReadGatewayCredential", "PolicyDocument": {
                 "Version": "2012-10-17", "Statement": [read],
@@ -62,6 +66,7 @@ def api_template():
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] not in ([], ["--production-api"]):
-        raise SystemExit("Use --production-api or omit for the specialist stack")
-    print(json.dumps(api_template() if sys.argv[1:] else template()))
+    flags = {"--production-api": "production", "--development-api": "development"}
+    if sys.argv[1:] and (len(sys.argv) != 2 or sys.argv[1] not in flags):
+        raise SystemExit("Use --production-api, --development-api or omit for the specialist stack")
+    print(json.dumps(api_template(flags[sys.argv[1]]) if sys.argv[1:] else template()))
