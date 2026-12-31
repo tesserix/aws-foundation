@@ -33,7 +33,7 @@ run "parallel_target_is_private_shared_and_preserves_backups" {
     error_message = "Keep shared dev at one micro instance and 20 GiB, without automatic storage growth."
   }
   assert {
-    condition     = toset(keys(aws_security_group.client)) == toset(["mark8ly", "helivanta"])
+    condition     = toset(keys(aws_security_group.client)) == toset(["mark8ly", "roamie", "kora", "helivanta"])
     error_message = "Each requested product needs its own client group on the shared development network."
   }
   assert {
