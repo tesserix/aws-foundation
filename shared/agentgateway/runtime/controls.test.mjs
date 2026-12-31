@@ -139,14 +139,16 @@ test('production Roamie API can only request bounded structured Vertex chat', as
     response_format: { type: 'json_schema' },
     max_tokens: 2048,
   };
-  assert.equal(guard(body, 'roamie-api-production', false), undefined);
-  for (const change of [
-    { model: 'bedrock-chat' },
-    { stream: true },
-    { max_tokens: 2049 },
-    { response_format: undefined },
-  ])
-    assert.equal(guard({ ...body, ...change }, 'roamie-api-production', false), 403);
+  for (const actor of ['roamie-api-production', 'kora-api-development']) {
+    assert.equal(guard(body, actor, false), undefined);
+    for (const change of [
+      { model: 'bedrock-chat' },
+      { stream: true },
+      { max_tokens: 2049 },
+      { response_format: undefined },
+    ])
+      assert.equal(guard({ ...body, ...change }, actor, false), 403);
+  }
 });
 
 import { guard } from './controls.mjs';
@@ -155,7 +157,9 @@ test('only Roamie can send a bounded MP3 with guarded transcription context', ()
   const body = {model:'vertex-chat',max_tokens:2048,response_format:{type:'json_schema'},messages:[{role:'system',content:'transcribe'},{role:'user',content}]};
   const check = () => guard(body,'roamie-api-production',false);
   assert.equal(check(), undefined);
+  assert.equal(guard(body,'kora-api-development',false), undefined);
   assert.ok(guard(body,'other',false));
+  assert.ok(guard(body,'kora-api-production',false));
   assert.ok(guard(body,'roamie-api-production',true));
   content[1].text='Bearer abcdefghijklmnopqrstuvwxyz';
   assert.ok(check());
