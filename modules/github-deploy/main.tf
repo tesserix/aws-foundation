@@ -37,6 +37,14 @@ variable "repository_subject_prefixes" {
   }
 }
 
+locals {
+  subjects = flatten([
+    for r in var.repos : [
+      for e in var.environments : "${lookup(var.repository_subject_prefixes, r, "repo:${var.github_org}/${r}")}:environment:${e}"
+    ]
+  ])
+}
+
 resource "aws_iam_openid_connect_provider" "github" {
   url            = "https://token.actions.githubusercontent.com"
   client_id_list = ["sts.amazonaws.com"]
@@ -56,11 +64,7 @@ resource "aws_iam_role" "deploy" {
       Condition = {
         StringEquals = {
           "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
-          "token.actions.githubusercontent.com:sub" = flatten([
-            for r in var.repos : [
-              for e in var.environments : "${lookup(var.repository_subject_prefixes, r, "repo:${var.github_org}/${r}")}:environment:${e}"
-            ]
-          ])
+          "token.actions.githubusercontent.com:sub" = local.subjects
         }
       }
     }]
@@ -77,4 +81,9 @@ resource "aws_iam_role_policy_attachment" "deploy_admin" {
 
 output "role_arn" {
   value = aws_iam_role.deploy.arn
+}
+
+output "subjects" {
+  description = "GitHub OIDC subjects the deploy role trusts"
+  value       = local.subjects
 }

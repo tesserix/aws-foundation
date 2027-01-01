@@ -12,7 +12,7 @@ Runs alongside the GKE cluster until each product has moved.
 | `shared/agentgateway/` | Central platform Solo.io ECS gateway and Mumbai Vertex federation | Separate S3 state per stack |
 
 Accounts: `platform` (shared CMS and shared services), `prod`, `development`
-(torn down and brought up on demand). Product runtimes remain in their owning
+(torn down and brought up on demand), `clients` (apps Tesserix hosts for clients). Product runtimes remain in their owning
 repositories: Mark8ly uses SST and Helivanta uses Terraform. This repository
 owns shared foundations and delegated product DNS outside runtime teardown.
 
@@ -47,7 +47,8 @@ so AWS created the organization, Identity Center (us-east-1, Builder ID sign-in,
 permission sets) and some SCPs/RCPs. `org/` imports what it manages and leaves the rest.
 
 - Day to day: `aws login --profile tesserix-mgmt` (Builder ID). Never the root user.
-- Member accounts: CLI profiles `tesserix-prod`, `tesserix-platform`, `tesserix-development`
+- Member accounts: CLI profiles `tesserix-prod`, `tesserix-platform`, `tesserix-development`,
+  `tesserix-clients`
   chain from `tesserix-mgmt` into `OrganizationAccountAccessRole`.
 
 ## Deploying from GitHub
@@ -60,6 +61,7 @@ Each member account trusts GitHub jobs that run in a named environment:
 | development | mark8ly | `development` |
 | platform | tesserix-cms | `production` |
 | platform | tesserix-home | `dev`, `production` |
+| clients | yes-hospital | `production` |
 
 In the workflow: `permissions: id-token: write`, `environment: <name>`, then
 `aws-actions/configure-aws-credentials` with `role-to-assume: arn:aws:iam::<id>:role/github-deploy`.

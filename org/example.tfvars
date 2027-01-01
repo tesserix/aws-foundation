@@ -6,6 +6,7 @@ accounts = {
   platform    = { email = "aws-platform@tesserix.app" } # shared CMS, shared services
   prod        = { email = "aws-prod@tesserix.app" }
   development = { email = "aws-development@tesserix.app" }
+  clients     = { email = "aws-clients@tesserix.app" } # apps Tesserix hosts for clients
 }
 
 billing_alert_email = "aws-billing@tesserix.app"

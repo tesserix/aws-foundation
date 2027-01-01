@@ -22,6 +22,7 @@ locals {
     prod        = "838547582458"
     platform    = "916521377677"
     development = "737498657979"
+    clients     = "000000000000" # TODO(cutover): real clients account ID from ../org
   }
 }
 
@@ -46,12 +47,28 @@ provider "aws" {
   default_tags { tags = { managed-by = "terraform", stack = "accounts" } }
 }
 
+provider "aws" {
+  alias  = "clients"
+  region = "ap-south-1"
+  assume_role { role_arn = "arn:aws:iam::${local.account_ids.clients}:role/OrganizationAccountAccessRole" }
+  default_tags { tags = { managed-by = "terraform", stack = "accounts" } }
+}
+
 # Which repos may deploy where. Adding a product = add its repo name here.
 module "github_prod" {
   source       = "../modules/github-deploy"
   providers    = { aws = aws.prod }
   github_org   = local.github_org
-  repos        = ["mark8ly", "yes-hospital"]
+  repos        = ["mark8ly"]
+  environments = ["production"]
+}
+
+# Apps Tesserix hosts for clients. Onboarding a client = add its repo here.
+module "github_clients" {
+  source       = "../modules/github-deploy"
+  providers    = { aws = aws.clients }
+  github_org   = local.github_org
+  repos        = ["yes-hospital"]
   environments = ["production"]
   repository_subject_prefixes = {
     yes-hospital = "repo:tesserix@263674381/yes-hospital@1143152479"
@@ -87,6 +104,7 @@ output "deploy_role_arns" {
     prod        = module.github_prod.role_arn
     development = module.github_development.role_arn
     platform    = module.github_platform.role_arn
+    clients     = module.github_clients.role_arn
   }
 }
 
