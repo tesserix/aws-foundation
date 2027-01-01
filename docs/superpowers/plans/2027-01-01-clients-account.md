@@ -234,16 +234,15 @@ Work in `/Users/mayu/Projects/tesserix-aws/yes-hospital`, on a new branch off
   cache policy). Replaced by the Cloudflare proxy (spec, WAF): yes-hospital
   PR #9, the SSM parameter `/yes-hospital/production/origin-verify`, and a
   Cloudflare Transform Rule setting `x-origin-verify` for the hostname.
-- [ ] **Step 9:** After PR #9 deploys: `curl -sI https://yes-hospital.tesserix.app`
-  shows `server: cloudflare` and 200, and a request sent straight to the
-  CloudFront IP with the site's Host header gets 403.
-- [ ] **Step 10:** Verify:
-  - `curl -sI https://yes-hospital.tesserix.app` returns `200`, with
-    `via: … CloudFront`.
-  - Home, a speciality page and a doctor page render CMS text and images.
-  - Publishing a change in the CMS reaches the site through the webhook.
-- [ ] **Step 11 ⛔:** Delete the prod parameter:
-  `aws ssm delete-parameter --profile tesserix-prod --name /yes-hospital/production/cms-webhook-secret`.
-  Then check that nothing tagged `sst:app=yes-hospital` exists in prod.
-- [ ] **Step 12:** Update the spec's "Current state" with the outcome and the
-  real account ID. Commit.
+- [x] **Step 9:** Through Cloudflare `/` and `/doctors` return 200 with
+  `server: cloudflare`; straight to the CloudFront IP with the site's Host
+  header returns 403.
+- [x] **Step 10:** Pages render CMS content (35 doctors). Webhook: the site
+  accepts the right secret (200) and rejects a wrong one (401). The CMS tenant
+  secret had never matched the site's; the owner reset it to the site's value.
+  A real publish then got 403 from Cloudflare Bot Fight Mode (zone-wide, not
+  skippable on the free plan) because the CMS calls from AWS. Owner decision:
+  rely on the site's 60s revalidate and clear the tenant's `revalidateUrl`.
+- [x] **Step 11 ⛔:** Prod parameter deleted; nothing tagged
+  `sst:app=yes-hospital` left in prod (ap-south-1, us-east-1).
+- [x] **Step 12:** Spec "Current state" updated.
