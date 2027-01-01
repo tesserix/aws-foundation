@@ -141,6 +141,15 @@ designer's call, and the owner can change it.
 - **Security baseline:** `security/clients/` copies `security/production/`
   (the `free-account-security` module: S3 public-access block and the Access
   Analyzer), with `allowed_account_ids` set to the new account.
+- **Superseded 2027-01-01: Cloudflare proxy, not the Free plan.** AWS rejects
+  sst.aws.Nextjs distributions for the Free (and Pro) plan: OpenNext's custom
+  cache policy is a Business-tier feature ($200/month). The owner chose to
+  proxy the host through Cloudflare's free plan instead (DDoS, managed rules,
+  rate limit). A Cloudflare Transform Rule adds `x-origin-verify`; the
+  CloudFront function returns 403 without it (SSM
+  `/<app>/production/origin-verify`). The org region SCP now exempts
+  `pricingplanmanager:*` in us-east-1, from the attempt. The original text
+  follows for the record.
 - **WAF: the CloudFront Free flat-rate plan, not a paid web ACL.** The owner
   asked for a free alternative to a ~$10/month pay-as-you-go ACL. Each client
   site's distribution subscribes to the CloudFront **Free** plan ($0/month).

@@ -112,6 +112,7 @@
         "organizations:*",
         "payments:*",
         "pricing:*",
+        "pricingplanmanager:*",
         "q:*",
         "quicksight:DescribeAccountSubscription",
         "resource-explorer-2:*",
