@@ -5,6 +5,9 @@ import assessment from "./pawsense-vet-v2.json" with { type: "json" };
 import legacy from './pawsense-vet.json' with { type: 'json' };
 import { CognitoJwtVerifier } from 'aws-jwt-verify';
 import { randomUUID, createHash } from 'node:crypto';
+import { defaultProvider } from '@aws-sdk/credential-provider-node';
+import { SignatureV4 } from '@smithy/signature-v4';
+import { Sha256 } from '@smithy/core/checksum';
 
 let verifier;
 // Kora's production and development APIs share Roamie's audio, photo and speech access.
@@ -278,4 +281,46 @@ export function guard(body, actor, browser, version, agentId) {
       ...messages,
     ];
   }
+}
+
+// The Billing page's Cut AI denylist (/platform/agentgateway/blocked-actors). Fails open for the
+// gateway: a missing parameter or any read error keeps the last good list, never blocks everyone.
+async function readParameter() {
+  const name = process.env.BLOCKED_ACTORS_PARAMETER;
+  if (!name) return;
+  const hostname = 'ssm.ap-south-1.amazonaws.com';
+  const body = JSON.stringify({ Name: name });
+  const signer = new SignatureV4({ credentials: defaultProvider(), region: 'ap-south-1', service: 'ssm', sha256: Sha256 });
+  const { headers } = await signer.sign({
+    protocol: 'https:', hostname, path: '/', method: 'POST', body,
+    headers: { host: hostname, 'content-type': 'application/x-amz-json-1.1', 'x-amz-target': 'AmazonSSM.GetParameter' },
+  });
+  const response = await fetch('https://' + hostname + '/', {
+    method: 'POST', headers, body, redirect: 'error', signal: AbortSignal.timeout(5000),
+  });
+  const result = await response.json();
+  if (!response.ok) throw Object.assign(Error(result.__type ?? 'SSM read failed'), { status: response.status });
+  return result.Parameter?.Value;
+}
+
+export function blockedActors({ read = readParameter, ttlMs = 60000, now = Date.now } = {}) {
+  let blocked = new Set();
+  let checkedAt = -Infinity;
+  let pending;
+  const refresh = async () => {
+    try {
+      const list = JSON.parse((await read()) ?? 'null');
+      if (Array.isArray(list) && list.every((a) => typeof a === 'string')) blocked = new Set(list);
+    } catch {
+      // Keep the last good list.
+    }
+  };
+  return async (actor) => {
+    if (now() - checkedAt >= ttlMs) {
+      checkedAt = now();
+      pending ??= refresh().finally(() => { pending = undefined; });
+      await pending;
+    } else if (pending) await pending;
+    return blocked.has(actor);
+  };
 }

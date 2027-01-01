@@ -299,3 +299,20 @@ run "camera_profiles_only_in_india" {
     error_message = "Camera failover must stay on the two India profiles."
   }
 }
+
+run "blocked_actors_denylist" {
+  command = plan
+  assert {
+    condition     = aws_ssm_parameter.blocked_actors.name == "/platform/agentgateway/blocked-actors" && aws_ssm_parameter.blocked_actors.type == "String" && aws_ssm_parameter.blocked_actors.value == "[]"
+    error_message = "The denylist starts empty at its fixed name."
+  }
+  assert {
+    condition     = contains([for e in jsondecode(aws_ecs_task_definition.solo.container_definitions)[1].environment : e.value if e.name == "BLOCKED_ACTORS_PARAMETER"], "/platform/agentgateway/blocked-actors")
+    error_message = "The adapter must know where the denylist is."
+  }
+  assert {
+    condition = anytrue([for s in jsondecode(aws_iam_role_policy.invoke.policy).Statement :
+    s.Action == "ssm:GetParameter" && s.Resource == "arn:aws:ssm:ap-south-1:916521377677:parameter/platform/agentgateway/blocked-actors"])
+    error_message = "The gateway may read the denylist, and only that parameter."
+  }
+}
