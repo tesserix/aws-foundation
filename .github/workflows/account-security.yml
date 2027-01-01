@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        stack: [modules/free-account-security, modules/account-security, security/development, security/production, security/platform]
+        stack: [modules/free-account-security, modules/account-security, security/development, security/production, security/platform, security/clients]
     defaults:
       run:
         working-directory: ${{ matrix.stack }}
