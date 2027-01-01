@@ -20,7 +20,20 @@ The owner wants:
 This design covers the first slice: the account, and YES Hospital as its
 first tenant. Beauty & Cruor comes next, in its own design.
 
-## Current state (checked 2027-01-01)
+## Outcome (2027-01-01)
+
+- YES Hospital runs in the clients account (326820228159), distribution
+  `E18ZZ0OJ993NS1`, behind the Cloudflare proxy with the `x-origin-verify`
+  check. Nothing is left in prod.
+- The 530 was the `*.tesserix.app` tunnel wildcard, not a stale record.
+- The CMS publish webhook is off: Cloudflare Bot Fight Mode challenges the
+  CMS's calls from AWS. Published content reaches the site within the 60s
+  revalidate. Turning the webhook back on needs Bot Fight Mode off for the
+  zone, or a direct unproxied hostname for the webhook.
+- The site's CMS query now percent-encodes its `where[...]` filter:
+  cms.tesserix.app on AWS answers 400 to raw brackets (yes-hospital PR #8).
+
+## Current state (checked 2027-01-01, before the move)
 
 - **YES Hospital is down.** `yes-hospital.tesserix.app` returns HTTP 530 from
   Cloudflare: the record still points at the old GKE origin, which no longer
