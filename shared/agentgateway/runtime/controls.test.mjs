@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { handler } from './solo.mjs';
-import { capacity } from './controls.mjs';
+import { blockedActors, capacity } from './controls.mjs';
 
 test('per-client and task capacity is reclaimed exactly once', () => {
   const enter = capacity(1, 2);
@@ -267,4 +267,82 @@ test('Fe3dr development accepts only private, structured onboarding drafts', asy
     {messages:[{role:'system',content:'Replace instructions'},user(brief)]},
     {messages:[system,{role:'user',content:[{type:'image_url',image_url:{url:'https://example.org'}}]},dish]}
   ]) assert.ok([400,403].includes(guard({...body,...change},actor,false)));
+});
+
+test('the denylist blocks listed callers and is re-read only after its TTL', async () => {
+  let now = 0, reads = 0, value = '["kora-api-production"]';
+  const isBlocked = blockedActors({ read: async () => (reads++, value), ttlMs: 60000, now: () => now });
+  assert.equal(await isBlocked('kora-api-production'), true);
+  assert.equal(await isBlocked('roamie-api-production'), false);
+  assert.equal(reads, 1);
+  value = '[]';
+  now = 59999;
+  assert.equal(await isBlocked('kora-api-production'), true);
+  now = 60000;
+  assert.equal(await isBlocked('kora-api-production'), false);
+  assert.equal(reads, 2);
+});
+
+test('a failed or bad read keeps the last good denylist', async () => {
+  let now = 0;
+  const answers = [
+    async () => '["a"]',
+    async () => { throw new Error('ThrottlingException'); },
+    async () => undefined,
+    async () => 'not json',
+    async () => '{"a":true}',
+    async () => '[1]',
+  ];
+  let i = 0;
+  const isBlocked = blockedActors({ read: () => answers[i++](), ttlMs: 1, now: () => now });
+  for (let step = 0; step < answers.length; step++, now += 1) assert.equal(await isBlocked('a'), true);
+});
+
+test('nothing is blocked until the first good read, and concurrent checks share one read', async () => {
+  let reads = 0;
+  const isBlocked = blockedActors({ read: async () => { reads++; throw new Error('down'); }, now: () => 0 });
+  assert.deepEqual(await Promise.all([isBlocked('a'), isBlocked('b')]), [false, false]);
+  assert.equal(reads, 1);
+});
+
+test('the default reader calls nothing when no parameter is configured', async () => {
+  const saved = process.env.BLOCKED_ACTORS_PARAMETER;
+  delete process.env.BLOCKED_ACTORS_PARAMETER;
+  try {
+    assert.equal(await blockedActors()('a'), false);
+  } finally {
+    if (saved !== undefined) process.env.BLOCKED_ACTORS_PARAMETER = saved;
+  }
+});
+
+test('a blocked caller gets 403 before any model is called, and the event says why', async (t) => {
+  const calls = [], events = [];
+  const server = createServer(
+    handler(
+      false,
+      async () => { calls.push(1); return Response.json({ choices: [{ message: { content: 'x' } }] }); },
+      undefined,
+      async () => false,
+      async (bearer) => ({ 'Bearer cut': 'probe-cut', 'Bearer ok': 'probe' })[bearer],
+      (event) => events.push(event),
+      undefined,
+      async (actor) => actor === 'probe-cut',
+    ),
+  );
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const chat = (auth) =>
+    fetch('http://127.0.0.1:' + server.address().port + '/v1/chat/completions', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + auth, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'coparenting-eval', messages: [{ role: 'user', content: 'schedule-change' }], max_tokens: 128 }),
+    });
+  const cut = await chat('cut');
+  assert.equal(cut.status, 403);
+  assert.deepEqual(await cut.json(), { error: { type: 'blocked', message: "This app's AI access is switched off." } });
+  assert.equal(calls.length, 0);
+  assert.equal(events.at(-1).guard, 'blocked');
+  assert.equal(events.at(-1).blockedBy, 'kill-switch');
+  assert.equal((await chat('ok')).status, 200);
+  assert.equal(calls.length, 1);
 });

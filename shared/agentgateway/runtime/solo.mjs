@@ -1,7 +1,7 @@
 import { startCameraRoutes } from './catalog.mjs';
 // ECS shares localhost between the policy gateway and this adapter.
 import { allowChatOrigin } from './cors.mjs';
-import { machine, audit, admin, capacity, guard, validSpeech, KORA_ACTORS } from './controls.mjs';
+import { machine, audit, admin, capacity, guard, validSpeech, KORA_ACTORS, blockedActors } from './controls.mjs';
 import { manage, verifiedBrowser } from './management.mjs';
 import { liveCatalog } from './live-catalog.mjs';
 import { consoleGet, record } from './console.mjs';
@@ -64,6 +64,7 @@ export function handler(
   identify = machine,
   write = (event) => console.log(JSON.stringify(event)),
   discover = liveCatalog,
+  isBlocked = blockedActors(),
 ) {
   const enter = capacity();
   let busy = false;
@@ -157,6 +158,11 @@ export function handler(
           const actor = await identify(bearer);
           if (!actor) return res.writeHead(401).end();
           eventLog.actor = actor;
+          if (await isBlocked(actor)) {
+            Object.assign(eventLog, { guard: 'blocked', blockedBy: 'kill-switch' });
+            return res.writeHead(403, { 'content-type': 'application/json' })
+              .end(JSON.stringify({ error: { type: 'blocked', message: "This app's AI access is switched off." } }));
+          }
           if (actor === 'pawsense-api-production') {
             const run = req.headers['x-agent-run-id'];
             if (req.headers['x-product-id'] !== 'pawsense' ||
