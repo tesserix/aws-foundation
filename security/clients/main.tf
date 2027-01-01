@@ -13,7 +13,7 @@ terraform {
 
 provider "aws" {
   region              = "ap-south-1"
-  allowed_account_ids = ["000000000000"] # TODO(cutover): real clients account ID
+  allowed_account_ids = ["326820228159"]
   default_tags {
     tags = { managed-by = "terraform", stack = "account-security", environment = "clients" }
   }
