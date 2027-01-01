@@ -64,8 +64,22 @@ resource "aws_iam_role_policy" "invoke" {
       Action    = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
       Resource  = [for route in local.model_routes : "arn:aws:bedrock:ap-south-1::foundation-model/${route.model}" if route.region == "ap-south-1"]
       Condition = { StringEquals = { "aws:RequestedRegion" = "ap-south-1" } }
+      }, {
+      Effect   = "Allow"
+      Action   = "ssm:GetParameter"
+      Resource = "arn:aws:ssm:ap-south-1:916521377677:parameter${local.blocked_actors}"
     }], local.camera_permissions)
   })
+}
+# Callers the console's Billing page has cut off (Cut AI, or a client's monthly AI cap). The
+# console and the usage collector own the value; the gateway re-reads it every minute and
+# answers those callers 403, keeping its last good list if the read fails.
+locals { blocked_actors = "/platform/agentgateway/blocked-actors" }
+resource "aws_ssm_parameter" "blocked_actors" {
+  name  = local.blocked_actors
+  type  = "String"
+  value = "[]"
+  lifecycle { ignore_changes = [value] }
 }
 resource "aws_cloudwatch_log_group" "gateway" {
   name              = "/ecs/agentgateway-mumbai"
@@ -115,6 +129,7 @@ resource "aws_ecs_task_definition" "solo" {
       environment = [
         { name = "PAWSENSE_SONNET_56", value = local.pawsense_sonnet ? "enabled" : "disabled" },
         { name = "MACHINE_CLIENTS", value = jsonencode(var.clients) },
+        { name = "BLOCKED_ACTORS_PARAMETER", value = local.blocked_actors },
         { name = "BROWSER_APP", value = var.browser_client_id },
         { name = "BEDROCK_MODEL", value = var.bedrock_model },
         { name = "VERTEX_MODEL", value = var.vertex_model },
