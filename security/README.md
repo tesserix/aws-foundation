@@ -11,6 +11,7 @@ new permissions.
 | --- | --- | --- | --- |
 | Development | 737498657979 | ap-south-1 | development |
 | Production | 838547582458 | ap-south-1 | production |
+| Clients | pending (created at cutover) | ap-south-1 | clients |
 | Platform (prepared; confirm rollout target) | 916521377677 | ap-south-1 | platform |
 
 The existing organization definition lists these three member accounts. Management
