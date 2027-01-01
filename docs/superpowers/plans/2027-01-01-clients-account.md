@@ -226,22 +226,17 @@ Work in `/Users/mayu/Projects/tesserix-aws/yes-hospital`, on a new branch off
   `cms.tesserix.app`: the tenant, pages, doctors, specialities and media.
   **If it is missing, stop and ask the owner.** Set
   `gh variable set CMS_MEDIA_HOST --env production -R tesserix/yes-hospital --body media.cms.tesserix.app`.
-- [ ] **Step 6 ⛔:** Delete the stale Cloudflare DNS record
-  `yes-hospital.tesserix.app`, which points at GKE. The site is already down
-  (530).
-- [ ] **Step 7 ⛔:** Merge the Task 5 PR. Approve the `production`
-  environment deploy. Expected: the `Deploy (AWS)` run succeeds.
-- [ ] **Step 8:**
-  - In the clients account's CloudFront console, subscribe the new
-    distribution to the **Free** plan.
-  - Enable up to 5 rules: AWS managed Common, KnownBadInputs and
-    IpReputation, plus the IP rate limit.
-  - Before subscribing, confirm the account is not on the AWS Free Tier. If
-    the plan is unavailable, **stop and ask the owner** (fallbacks are in the
-    spec).
-- [ ] **Step 9:** Re-run `Deploy (AWS)` with `workflow_dispatch`. Then run
-  `aws cloudfront get-distribution-config --profile tesserix-clients --id <ID> --query DistributionConfig.WebACLId`.
-  Expected: not empty, so the ACL survived the redeploy.
+- [x] **Step 6 ⛔:** No stale record existed. `*.tesserix.app` is a wildcard
+  to the PROD_MARKETLY tunnel, which gave the 530. SST's specific record wins.
+- [x] **Step 7 ⛔:** Merged; `Deploy (AWS)` succeeded. Distribution
+  `E18ZZ0OJ993NS1`.
+- [x] **Step 8 (changed):** The Free plan rejected the distribution (custom
+  cache policy). Replaced by the Cloudflare proxy (spec, WAF): yes-hospital
+  PR #9, the SSM parameter `/yes-hospital/production/origin-verify`, and a
+  Cloudflare Transform Rule setting `x-origin-verify` for the hostname.
+- [ ] **Step 9:** After PR #9 deploys: `curl -sI https://yes-hospital.tesserix.app`
+  shows `server: cloudflare` and 200, and a request sent straight to the
+  CloudFront IP with the site's Host header gets 403.
 - [ ] **Step 10:** Verify:
   - `curl -sI https://yes-hospital.tesserix.app` returns `200`, with
     `via: … CloudFront`.
